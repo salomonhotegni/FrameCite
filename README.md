@@ -1,5 +1,7 @@
 # FrameCite
 
+[![CPU checks](https://github.com/salomonhotegni/FrameCite/actions/workflows/ci.yml/badge.svg)](https://github.com/salomonhotegni/FrameCite/actions/workflows/ci.yml)
+
 [![demo](assets/framecite_display.png)](assets/framecite_display.png)
 
 A video knowledge agent that searches spoken explanations and visual descriptions,
