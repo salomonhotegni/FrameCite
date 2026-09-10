@@ -1,0 +1,105 @@
+import argparse
+import json
+import shutil
+from pathlib import Path
+
+from .config import Settings
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="framecite")
+    commands = parser.add_subparsers(dest="command", required=True)
+    serve = commands.add_parser("serve", help="Start API and demo")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
+    ingest = commands.add_parser("ingest", help="Ingest a local video or HTTPS link")
+    ingest.add_argument("source")
+    ingest.add_argument("--subtitles")
+    freeze = commands.add_parser(
+        "freeze", help="Validate and freeze human-reviewed evaluation cases"
+    )
+    freeze.add_argument("cases")
+    freeze.add_argument("--output", default="evaluation/freeze.json")
+    evaluate = commands.add_parser("evaluate")
+    evaluate.add_argument("cases")
+    evaluate.add_argument("--freeze", required=True)
+    evaluate.add_argument("--output", required=True)
+    evaluate.add_argument("--api", default="http://127.0.0.1:8000")
+    report = commands.add_parser("report")
+    report.add_argument("folder")
+    commands.add_parser("doctor", help="Check local prerequisites without paid calls")
+    args = parser.parse_args()
+    settings = Settings()
+    if args.command == "serve":
+        import os
+
+        import uvicorn
+
+        os.environ["FRAMECITE_INTERNAL_API"] = f"http://127.0.0.1:{args.port}"
+        os.environ["GRADIO_ANALYTICS_ENABLED"] = "False"
+        os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+        os.environ.setdefault("HF_HOME", str(settings.data_dir.resolve() / "model-cache"))
+        os.environ["LANGSMITH_TRACING"] = "false"
+        uvicorn.run(
+            "framecite.api:app_factory", factory=True, host=args.host, port=args.port, workers=1
+        )
+    elif args.command == "doctor":
+        from .media import binary
+
+        print(
+            json.dumps(
+                {
+                    "ffmpeg": binary(settings),
+                    "api_key_configured": settings.provider_configured(),
+                    "provider": settings.provider,
+                    "data_dir": str(settings.data_dir.resolve()),
+                    "model": settings.model,
+                },
+                indent=2,
+            )
+        )
+    elif args.command in {"freeze", "evaluate", "report"}:
+        from . import evaluation
+
+        if args.command == "freeze":
+            evaluation.freeze(args.cases, args.output, settings)
+        elif args.command == "evaluate":
+            evaluation.run(args.cases, args.freeze, args.output, args.api)
+        else:
+            evaluation.report(args.folder)
+    else:
+        from .ingestion import Ingestor
+        from .provider import make_provider
+        from .retrieval import Retriever
+        from .storage import Store, Trace
+
+        store = Store(settings)
+        vid = store.create_video(
+            Path(args.source).name if not args.source.startswith("https://") else "Linked video"
+        )
+        folder = settings.data_dir / "videos" / vid
+        if args.source.startswith("https://"):
+            metadata = {"url": args.source}
+        else:
+            source = Path(args.source)
+            if source.suffix.lower() not in {".mp4", ".mov", ".webm"}:
+                raise ValueError("Use MP4, MOV or WebM")
+            metadata = {"file": "source" + source.suffix.lower()}
+            shutil.copyfile(source, folder / metadata["file"])
+        if args.subtitles:
+            subs = Path(args.subtitles)
+            metadata["subtitles"] = "captions" + subs.suffix.lower()
+            shutil.copyfile(subs, folder / metadata["subtitles"])
+        (folder / "input.json").write_text(json.dumps(metadata), encoding="utf-8")
+        retriever = Retriever(settings, store)
+        ingestor = Ingestor(settings, store, retriever, make_provider(settings, store))
+        try:
+            ingestor.process(vid, Trace(settings, "ingest"))
+            print(json.dumps(store.video(vid), indent=2))
+        finally:
+            ingestor.executor.shutdown()
+            retriever.client.close()
+
+
+if __name__ == "__main__":
+    main()

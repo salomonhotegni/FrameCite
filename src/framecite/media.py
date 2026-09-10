@@ -1,0 +1,171 @@
+import html
+import math
+import re
+import shutil
+import subprocess
+
+from .schema import Cue, FrameCiteError
+
+
+def binary(settings):
+    if shutil.which(settings.ffmpeg):
+        return settings.ffmpeg
+    try:
+        import imageio_ffmpeg
+
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except ImportError as exc:
+        raise FrameCiteError("ffmpeg_missing", "Install FFmpeg and add it to PATH", 503) from exc
+
+
+def run_ffmpeg(settings, args, timeout=180):
+    try:
+        subprocess.run(
+            [binary(settings), "-hide_banner", "-loglevel", "error", "-nostdin", "-y", *args],
+            check=True,
+            capture_output=True,
+            timeout=timeout,
+        )
+    except (subprocess.SubprocessError, OSError) as exc:
+        raise FrameCiteError("media_error", "Video processing failed or timed out", 422) from exc
+
+
+def probe(path, settings):
+    import av
+
+    if path.stat().st_size > settings.max_bytes:
+        raise FrameCiteError("file_too_large", "Video exceeds 500 MB", 413)
+    try:
+        with av.open(str(path), options={"protocol_whitelist": "file"}) as container:
+            if container.format.name not in {"mov,mp4,m4a,3gp,3g2,mj2", "matroska,webm"}:
+                raise ValueError("Unsupported container")
+            if not container.streams.video or container.duration is None:
+                raise ValueError("Missing video or duration")
+            duration = float(container.duration / av.time_base)
+            stream = container.streams.video[0]
+            if stream.width * stream.height > 3840 * 2160:
+                raise ValueError("Video exceeds 4K")
+            if not math.isfinite(duration) or not 0 < duration <= settings.max_duration:
+                raise ValueError("Video must be between zero and 3600 seconds")
+            return duration
+    except (ValueError, av.error.FFmpegError) as exc:
+        raise FrameCiteError(
+            "invalid_media", "Use an MP4, MOV or WebM under one hour and 4K", 422
+        ) from exc
+
+
+def windows(duration, length=30.0, overlap=5.0):
+    if not 0 <= overlap < length or duration <= 0:
+        raise ValueError("Invalid window settings")
+    start = 0.0
+    while start < duration:
+        end = min(start + length, duration)
+        yield start, end
+        if end == duration:
+            break
+        start += length - overlap
+
+
+def frames(path, start, end, output, count=8):
+    """Decode actual presentation timestamps, including variable frame-rate media."""
+    import av
+
+    output.mkdir(parents=True, exist_ok=True)
+    result = []
+    targets = [start + (end - start) * (i + 0.5) / count for i in range(count)]
+    with av.open(str(path), options={"protocol_whitelist": "file"}) as container:
+        stream = container.streams.video[0]
+        origin = float((stream.start_time or 0) * stream.time_base)
+        for i, target in enumerate(targets):
+            container.seek(int((target + origin) / stream.time_base), stream=stream, backward=True)
+            for frame in container.decode(stream):
+                if frame.pts is None:
+                    continue
+                timestamp = float(frame.pts * stream.time_base) - origin
+                if timestamp + 0.001 < target:
+                    continue
+                if timestamp >= end:
+                    break
+                picture = frame.to_image()
+                picture.thumbnail((1280, 720))
+                dest = output / f"{len(result)}.jpg"
+                picture.save(dest, quality=85)
+                result.append({"path": str(dest), "time": timestamp})
+                break
+    if not result:
+        raise FrameCiteError("no_frames", "No decodable frames in interval", 422)
+    return result
+
+
+def subtitles(path, duration):
+    import webvtt
+
+    captions = (
+        webvtt.from_srt(str(path)) if path.suffix.lower() == ".srt" else webvtt.read(str(path))
+    )
+    cues = []
+    for caption in captions:
+        start, end = float(caption.start_in_seconds), min(float(caption.end_in_seconds), duration)
+        text = html.unescape(re.sub(r"<[^>]+>", "", caption.text)).strip()
+        if start < end and text and (not cues or cues[-1].text != text):
+            cues.append(Cue(start=start, end=end, text=text))
+    if not cues:
+        raise FrameCiteError("empty_subtitles", "Subtitle file has no valid timed text", 422)
+    return cues
+
+
+def transcribe(path, settings):
+    import av
+
+    with av.open(str(path), options={"protocol_whitelist": "file"}) as container:
+        if not container.streams.audio:
+            return []
+    from faster_whisper import WhisperModel
+
+    model = WhisperModel(settings.whisper_model, device="cpu", compute_type="int8")
+    chunks, _ = model.transcribe(str(path), language="en", beam_size=1, vad_filter=True)
+    return [
+        Cue(start=s.start, end=s.end, text=s.text.strip())
+        for s in chunks
+        if s.end > s.start and s.text.strip()
+    ]
+
+
+def make_clip(path, start, end, dest, settings):
+    if not 0 <= start < end or end - start > 30.01:
+        raise FrameCiteError("invalid_interval", "Invalid evidence interval")
+    if dest.exists():
+        return dest
+    temp = dest.with_suffix(".tmp.mp4")
+    run_ffmpeg(
+        settings,
+        [
+            "-protocol_whitelist",
+            "file,pipe",
+            "-ss",
+            str(start),
+            "-i",
+            str(path),
+            "-t",
+            str(end - start),
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a:0?",
+            "-vf",
+            "scale=w='min(1280,iw)':h=-2",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "24",
+            "-c:a",
+            "aac",
+            "-movflags",
+            "+faststart",
+            str(temp),
+        ],
+    )
+    temp.replace(dest)
+    return dest

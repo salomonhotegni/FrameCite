@@ -1,0 +1,14 @@
+.env
+.venv/
+runtime/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.mp4
+*.mov
+*.webm
+*.sqlite*
+

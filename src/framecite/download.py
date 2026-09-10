@@ -1,0 +1,173 @@
+"""HTTPS downloads through an IP-pinning egress proxy (including redirects)."""
+
+import ipaddress
+import select
+import socket
+import threading
+import time
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+
+from .schema import FrameCiteError
+
+
+def public_addresses(host, port=443):
+    addresses = {r[4][0] for r in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
+    if not addresses or any(not ipaddress.ip_address(a).is_global for a in addresses):
+        raise ValueError("Destination must resolve exclusively to public IP addresses")
+    return sorted(addresses)
+
+
+def validate_url(url):
+    try:
+        parsed = urlsplit(url)
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.port not in (None, 443)
+            or "\\" in url
+        ):
+            raise ValueError("Only public HTTPS links on port 443 are supported")
+        public_addresses(parsed.hostname)
+    except (ValueError, OSError) as exc:
+        raise FrameCiteError(
+            "invalid_url", "Use a public HTTPS video URL without credentials"
+        ) from exc
+
+
+class EgressProxy(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def do_CONNECT(self):
+        try:
+            host, port = self.path.rsplit(":", 1)
+            if port != "443":
+                raise ValueError("HTTPS only")
+            addresses = public_addresses(host.strip("[]"))
+            # Connect to the validated numeric IP; never resolve the host again.
+            remote = socket.create_connection((addresses[0], 443), timeout=15)
+        except (ValueError, OSError):
+            self.send_error(403, "Destination rejected")
+            return
+        with remote:
+            self.connection.settimeout(15)
+            self.send_response(200, "Connection established")
+            self.end_headers()
+            deadline = time.monotonic() + 600
+            while time.monotonic() < deadline:
+                readable, _, _ = select.select([self.connection, remote], [], [], 10)
+                for source in readable:
+                    try:
+                        chunk = source.recv(65536)
+                        if not chunk:
+                            return
+                        (remote if source is self.connection else self.connection).sendall(chunk)
+                    except OSError:
+                        return
+
+
+@contextmanager
+def guarded_proxy():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), EgressProxy)
+    server.daemon_threads = True
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def download(url, folder, settings):
+    import httpx
+    from yt_dlp import YoutubeDL
+    from yt_dlp.utils import DownloadError
+
+    validate_url(url)
+    parsed = urlsplit(url)
+    started = time.monotonic()
+    downloaded = {}
+
+    def progress(data):
+        downloaded[data.get("filename", "direct")] = data.get("downloaded_bytes", 0)
+        if sum(downloaded.values()) > settings.max_bytes or time.monotonic() - started > 600:
+            raise DownloadError("Download exceeded size or time limit")
+
+    with guarded_proxy() as proxy:
+        if parsed.hostname not in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}:
+            # Direct media only. Every redirect creates a newly validated proxy connection.
+            destination = folder / "source.mp4"
+            try:
+                with httpx.Client(
+                    proxy=proxy, trust_env=False, follow_redirects=True, max_redirects=5, timeout=30
+                ) as client:
+                    with client.stream("GET", url) as response:
+                        response.raise_for_status()
+                        length = 0
+                        with destination.open("wb") as f:
+                            for chunk in response.iter_bytes(65536):
+                                length += len(chunk)
+                                progress({"downloaded_bytes": length})
+                                f.write(chunk)
+            except Exception as exc:
+                destination.unlink(missing_ok=True)
+                raise FrameCiteError(
+                    "download_failed", "Direct video download failed or exceeded limits", 422
+                ) from exc
+            return destination, None, "Linked video"
+
+        def match(info, *, incomplete=False):
+            if info.get("is_live") or (info.get("duration") or 0) > settings.max_duration:
+                return "Live videos and videos over one hour are unsupported"
+            return None
+
+        options = {
+            "proxy": proxy,
+            "noplaylist": True,
+            "quiet": True,
+            "noprogress": True,
+            "no_warnings": True,
+            "socket_timeout": 20,
+            "retries": 1,
+            "fragment_retries": 1,
+            "format": "best[protocol=https][ext=mp4][height<=720]/bestvideo[protocol=https][ext=mp4][height<=720]+bestaudio[protocol=https][ext=m4a]/best[protocol=https][height<=720]",
+            "merge_output_format": "mp4",
+            "outtmpl": str(folder / "source.%(ext)s"),
+            "max_filesize": settings.max_bytes,
+            "writesubtitles": True,
+            "writeautomaticsub": True,
+            "subtitleslangs": ["en"],
+            "subtitlesformat": "vtt",
+            "progress_hooks": [progress],
+            "match_filter": match,
+            "cachedir": False,
+            "enable_file_urls": False,
+        }
+        from .media import binary
+
+        options["ffmpeg_location"] = binary(settings)
+        try:
+            with YoutubeDL(options) as ydl:
+                info = ydl.extract_info(url, download=True)
+                if not info or info.get("_type") in {"playlist", "multi_video"}:
+                    raise ValueError("Expected one video")
+                path = folder / ("source." + info["ext"])
+                if not path.is_file():
+                    raise ValueError("No downloadable video")
+                return (
+                    path,
+                    next(iter(folder.glob("source*.vtt")), None),
+                    info.get("title", "YouTube video"),
+                )
+        except Exception as exc:
+            raise FrameCiteError(
+                "download_failed",
+                "YouTube video unavailable, restricted, or lacks a supported downloadable format",
+                422,
+            ) from exc

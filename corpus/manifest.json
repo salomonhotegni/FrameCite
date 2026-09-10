@@ -1,0 +1,30 @@
+{
+  "name": "MIT OCW 6.006 Spring 2020 — custom FrameCite subset",
+  "license": "CC-BY-NC-SA-4.0, subject to individual source notices",
+  "license_url": "https://ocw.mit.edu/pages/privacy-and-terms-of-use/",
+  "attribution": "MIT OpenCourseWare, 6.006 Introduction to Algorithms, Spring 2020. Erik Demaine, Jason Ku and Justin Solomon.",
+  "instructions": "Use each YouTube URL in the Link interface, or download the video and English subtitles from the source page and upload them. Record generated local video IDs and media.json checksums in your evaluation annotations. Source-specific notices take precedence. No media is bundled.",
+  "videos": [
+    {
+      "corpus_id": "mit-6006-2020-lecture02",
+      "title": "Lecture 2: Data Structures and Dynamic Arrays",
+      "source_page": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/resources/lecture-2-data-structures-and-dynamic-arrays/",
+      "url": "https://www.youtube.com/watch?v=CHhwJjR0mZA",
+      "instructor": "Erik Demaine"
+    },
+    {
+      "corpus_id": "mit-6006-2020-lecture03",
+      "title": "Lecture 3: Sets and Sorting",
+      "source_page": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/resources/lecture-3-sets-and-sorting/",
+      "url": "https://www.youtube.com/watch?v=oS9aPzUNG-s",
+      "instructor": "Justin Solomon"
+    },
+    {
+      "corpus_id": "mit-6006-2020-lecture04",
+      "title": "Lecture 4: Hashing",
+      "source_page": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/resources/lecture-4-hashing/",
+      "url": "https://www.youtube.com/watch?v=Nu8YGneFCWE",
+      "instructor": "Jason Ku"
+    }
+  ]
+}

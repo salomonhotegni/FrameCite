@@ -1,0 +1,46 @@
+# Architecture and tradeoffs
+
+FastAPI accepts uploads and links, writes job input under an opaque video ID, and queues
+one ingestion worker. SQLite records transitions: queued → downloading (links only) →
+transcribing → captioning → indexing → ready, or failed. Startup requeues unfinished jobs;
+retry reuses completed transcript and segment captions. Qdrant upserts use stable IDs.
+
+PyAV probes supported local containers and extracts frames by actual presentation time.
+Frame timestamps are normalized against the video stream start. FFmpeg creates cached
+browser-compatible MP4 clips from validated intervals. File paths come from application
+metadata rather than tool-supplied paths. The original media remains unchanged.
+
+Each segment has a stable ID, video ID, start/end, transcript, generated visual description
+and observed frame times. Separate Qdrant collections hold transcript-only and multimodal
+embeddings. BGE-small uses CPU and a pinned revision. BM25 is computed over the selected
+video subset. Reciprocal-rank fusion combines the top twenty from each retriever and
+returns five distinct segments. Gold answers and evaluation labels never enter this path.
+
+The LangGraph reasoning node calls provider tools, validates their arguments and executes
+them sequentially. Inspection exposes neighboring segment IDs and actual evidence.
+The final answer schema is also a provider tool. Pydantic checks it; application validation
+checks provenance and source bounds. A single repair is allowed. Inference errors do not
+masquerade as abstentions. Baselines use one retrieval pass and final-answer generation
+(plus a repair only if the output is invalid).
+
+The public API uses a 120-second timeout. The synchronous worker also checks its absolute
+deadline before/after tools and before each model request. An in-flight CPU operation can
+finish after HTTP timeout, but it cannot start a subsequent paid generation after its
+deadline. SDK retries are disabled. Ingestion and query inference share an atomic SQLite
+budget ledger; ambiguous provider failures keep their reservations.
+
+Traces contain tools, evidence IDs, times, model configuration and usage. Request bodies
+sent to the provider (base64 frames) are not logged. Trace answer text and search queries
+may contain user content, so traces are local artifacts, not public telemetry.
+
+Deliberate limits: one application process, one ingestion worker, no cloud telemetry,
+no arbitrary tool execution, no streaming video, no identity tracking, no graph database.
+Sampled-frame reasoning is best suited to technical material with relatively stable visuals.
+
+References: [NVIDIA VSS](https://github.com/NVIDIA-AI-Blueprints/video-search-and-summarization),
+[OpenAI function calling](https://developers.openai.com/api/docs/guides/function-calling),
+[OpenAI vision](https://developers.openai.com/api/docs/guides/images-vision),
+[Claude vision](https://platform.claude.com/docs/en/build-with-claude/vision),
+[LangGraph](https://docs.langchain.com/oss/python/langgraph/graph-api),
+[yt-dlp](https://github.com/yt-dlp/yt-dlp),
+[faster-whisper](https://github.com/SYSTRAN/faster-whisper).

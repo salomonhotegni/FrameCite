@@ -1,0 +1,425 @@
+{
+  "status": "UNVERIFIED CANDIDATES — verify wording, facts, modality and timestamps against the actual media before creating cases.jsonl",
+  "cases": [
+    {
+      "id": "dev-spoken-01",
+      "split": "dev",
+      "category": "spoken",
+      "question": "What is the distinction between a data structure and an interface?",
+      "reviewed": false
+    },
+    {
+      "id": "dev-spoken-02",
+      "split": "dev",
+      "category": "spoken",
+      "question": "What operations does the sequence interface provide?",
+      "reviewed": false
+    },
+    {
+      "id": "dev-spoken-03",
+      "split": "dev",
+      "category": "spoken",
+      "question": "Why is indexing into an array constant time?",
+      "reviewed": false
+    },
+    {
+      "id": "dev-spoken-04",
+      "split": "dev",
+      "category": "spoken",
+      "question": "How does a dynamic array accommodate additional elements?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-spoken-05",
+      "split": "heldout",
+      "category": "spoken",
+      "question": "Why can a single dynamic-array insertion be expensive while a sequence of insertions is cheap on average?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-spoken-06",
+      "split": "heldout",
+      "category": "spoken",
+      "question": "Why does maintaining sorted order help implement a set?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-spoken-07",
+      "split": "heldout",
+      "category": "spoken",
+      "question": "How does the lecture explain binary search?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-spoken-08",
+      "split": "heldout",
+      "category": "spoken",
+      "question": "What information does a hash function use to choose a table position?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-spoken-09",
+      "split": "heldout",
+      "category": "spoken",
+      "question": "What is a collision in a hash table?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-spoken-10",
+      "split": "heldout",
+      "category": "spoken",
+      "question": "Why does a direct-access array become impractical for a large key universe?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-spoken-11",
+      "split": "heldout",
+      "category": "spoken",
+      "question": "What guarantee is provided by the sorting algorithm explained in the lecture?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-spoken-12",
+      "split": "heldout",
+      "category": "spoken",
+      "question": "What assumptions underlie the expected lookup cost discussed in the hashing lecture?",
+      "reviewed": false
+    },
+    {
+      "id": "dev-visual-01",
+      "split": "dev",
+      "category": "visual",
+      "question": "What labels are attached to the sequence-interface operations on the board?",
+      "reviewed": false
+    },
+    {
+      "id": "dev-visual-02",
+      "split": "dev",
+      "category": "visual",
+      "question": "What values and indices are shown in the first concrete array example?",
+      "reviewed": false
+    },
+    {
+      "id": "dev-visual-03",
+      "split": "dev",
+      "category": "visual",
+      "question": "Which positions are occupied and which are unused in the illustrated dynamic array?",
+      "reviewed": false
+    },
+    {
+      "id": "dev-visual-04",
+      "split": "dev",
+      "category": "visual",
+      "question": "What notation is used for the capacity and size in the resizing diagram?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-visual-05",
+      "split": "heldout",
+      "category": "visual",
+      "question": "Which elements move in the illustrated array insertion?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-visual-06",
+      "split": "heldout",
+      "category": "visual",
+      "question": "What array values appear before and after the first illustrated sorting step?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-visual-07",
+      "split": "heldout",
+      "category": "visual",
+      "question": "What subarrays are drawn in the recursive sorting example?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-visual-08",
+      "split": "heldout",
+      "category": "visual",
+      "question": "What inequalities are written beside the binary-search interval?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-visual-09",
+      "split": "heldout",
+      "category": "visual",
+      "question": "Which keys share a bucket in the illustrated hash-table example?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-visual-10",
+      "split": "heldout",
+      "category": "visual",
+      "question": "What arrows connect keys to slots in the first hash-function diagram?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-visual-11",
+      "split": "heldout",
+      "category": "visual",
+      "question": "What terms appear in the written cost calculation for a resizing operation?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-visual-12",
+      "split": "heldout",
+      "category": "visual",
+      "question": "What board notation distinguishes keys from stored items?",
+      "reviewed": false
+    },
+    {
+      "id": "dev-temporal-01",
+      "split": "dev",
+      "category": "temporal",
+      "question": "Describe the sequence of actions shown when an insertion fills an array.",
+      "reviewed": false
+    },
+    {
+      "id": "dev-temporal-02",
+      "split": "dev",
+      "category": "temporal",
+      "question": "What is explained immediately before and after dynamic-array resizing?",
+      "reviewed": false
+    },
+    {
+      "id": "dev-temporal-03",
+      "split": "dev",
+      "category": "temporal",
+      "question": "How does the worked array change between its initial and resized states?",
+      "reviewed": false
+    },
+    {
+      "id": "dev-temporal-04",
+      "split": "dev",
+      "category": "temporal",
+      "question": "What happens to existing elements before a new element is inserted in the resizing example?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-temporal-05",
+      "split": "heldout",
+      "category": "temporal",
+      "question": "In what order does the lecture introduce array access, insertion and resizing?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-temporal-06",
+      "split": "heldout",
+      "category": "temporal",
+      "question": "How does the illustrated sorting example progress through two consecutive steps?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-temporal-07",
+      "split": "heldout",
+      "category": "temporal",
+      "question": "How do the displayed search bounds change during the binary-search example?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-temporal-08",
+      "split": "heldout",
+      "category": "temporal",
+      "question": "What happens between splitting the example array and merging its sorted parts?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-temporal-09",
+      "split": "heldout",
+      "category": "temporal",
+      "question": "How does the hash-table example change after a collision is introduced?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-temporal-10",
+      "split": "heldout",
+      "category": "temporal",
+      "question": "What is added to the explanation after the direct-access-array limitation is discussed?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-temporal-11",
+      "split": "heldout",
+      "category": "temporal",
+      "question": "Trace the successive states of the worked insertion example.",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-temporal-12",
+      "split": "heldout",
+      "category": "temporal",
+      "question": "How does the lecturer move from a worst-case operation cost to a sequence-level cost?",
+      "reviewed": false
+    },
+    {
+      "id": "dev-cross_video-01",
+      "split": "dev",
+      "category": "cross_video",
+      "question": "Compare the sequence and set interfaces using evidence from two lectures.",
+      "reviewed": false
+    },
+    {
+      "id": "dev-cross_video-02",
+      "split": "dev",
+      "category": "cross_video",
+      "question": "Compare array lookup with lookup in a sorted array.",
+      "reviewed": false
+    },
+    {
+      "id": "dev-cross_video-03",
+      "split": "dev",
+      "category": "cross_video",
+      "question": "Compare the motivations for dynamic arrays and hash tables.",
+      "reviewed": false
+    },
+    {
+      "id": "dev-cross_video-04",
+      "split": "dev",
+      "category": "cross_video",
+      "question": "How do sorted arrays and hash tables support membership queries?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-cross_video-05",
+      "split": "heldout",
+      "category": "cross_video",
+      "question": "Compare the insertion costs discussed for dynamic arrays and sorted arrays.",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-cross_video-06",
+      "split": "heldout",
+      "category": "cross_video",
+      "question": "How is ordering used in the sorting lecture and the hashing lecture?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-cross_video-07",
+      "split": "heldout",
+      "category": "cross_video",
+      "question": "Compare the roles of indices and keys across the lectures.",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-cross_video-08",
+      "split": "heldout",
+      "category": "cross_video",
+      "question": "What different space-time tradeoffs are discussed in the data-structures and hashing lectures?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-cross_video-09",
+      "split": "heldout",
+      "category": "cross_video",
+      "question": "Compare amortized and expected performance as explained in separate lectures.",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-cross_video-10",
+      "split": "heldout",
+      "category": "cross_video",
+      "question": "What assumptions make array access and hash-table access efficient?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-cross_video-11",
+      "split": "heldout",
+      "category": "cross_video",
+      "question": "How does sorting help a set interface, and what alternative does hashing provide?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-cross_video-12",
+      "split": "heldout",
+      "category": "cross_video",
+      "question": "Compare how the lectures handle an expensive individual operation within a broader performance argument.",
+      "reviewed": false
+    },
+    {
+      "id": "dev-absent-01",
+      "split": "dev",
+      "category": "absent",
+      "question": "Which CUDA kernel configuration is recommended for training a transformer?",
+      "reviewed": false
+    },
+    {
+      "id": "dev-absent-02",
+      "split": "dev",
+      "category": "absent",
+      "question": "What exact learning rate does the lecturer use to fine-tune an LLM?",
+      "reviewed": false
+    },
+    {
+      "id": "dev-absent-03",
+      "split": "dev",
+      "category": "absent",
+      "question": "What API key does the instructor use for a hosted inference service?",
+      "reviewed": false
+    },
+    {
+      "id": "dev-absent-04",
+      "split": "dev",
+      "category": "absent",
+      "question": "Which Kubernetes deployment file is recommended for this course?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-absent-05",
+      "split": "heldout",
+      "category": "absent",
+      "question": "What was the stock price of NVIDIA on the day this recording was made?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-absent-06",
+      "split": "heldout",
+      "category": "absent",
+      "question": "What is the Wi-Fi password used in the classroom?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-absent-07",
+      "split": "heldout",
+      "category": "absent",
+      "question": "What benchmark score does this lecture report for Claude Haiku 4.5?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-absent-08",
+      "split": "heldout",
+      "category": "absent",
+      "question": "Which commercial cloud instance is recommended for deploying FrameCite?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-absent-09",
+      "split": "heldout",
+      "category": "absent",
+      "question": "What exact GPU memory consumption was measured for a BGE embedding service?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-absent-10",
+      "split": "heldout",
+      "category": "absent",
+      "question": "What Docker image digest is used in the lecture's production deployment?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-absent-11",
+      "split": "heldout",
+      "category": "absent",
+      "question": "Which database credentials are used in the instructor's application?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-absent-12",
+      "split": "heldout",
+      "category": "absent",
+      "question": "What result did the lecturer obtain in a 2026 video-agent evaluation?",
+      "reviewed": false
+    }
+  ]
+}

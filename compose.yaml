@@ -1,0 +1,24 @@
+services:
+  framecite:
+    build: .
+    ports:
+      - "127.0.0.1:${FRAMECITE_PORT:-8000}:8000"
+    env_file: .env
+    environment:
+      FRAMECITE_DATA_DIR: /data
+      GRADIO_ANALYTICS_ENABLED: "False"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      LANGSMITH_TRACING: "false"
+    volumes:
+      - framecite-data:/data
+      - model-cache:/data/model-cache
+    init: true
+    stop_grace_period: 2m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+volumes:
+  framecite-data:
+  model-cache:

@@ -1,0 +1,59 @@
+# Validation record
+
+Validated locally on Windows, Python 3.13, 2026-09-10.
+
+| Check | Result |
+|---|---|
+| Fresh project virtual environment and dependency installation | Passed |
+| `pip check` | Passed |
+| Ruff lint and formatting | Passed |
+| CPU tests | 63 passed, including summary finalization, citation repair, library cleanup and ingestion notifications |
+| Actual video decoding and playable evidence clip | Passed in CPU integration tests |
+| Direct HTTPS video download through guarded proxy | Passed; MDN CC0 flower sample, 1,128,375 bytes |
+| YouTube lecture download through guarded proxy | Passed; MIT lecture 2, 257,321,033 bytes, 3017.53 seconds, English subtitles |
+| Pinned BGE-small model download and CPU encoding | Passed; output shape (2, 384) |
+| FastAPI + mounted Gradio HTTP smoke checks | Passed |
+| OpenAI Responses request serialization and accounting | Passed with real SDK and mocked HTTP transport |
+| Hosted OpenAI generation | Passed after key configuration: two ingestion captions and one agent answer with frame inspection |
+| Hosted Claude generation | Not run |
+| Browser visual / interaction inspection | Not run: browser connection unavailable |
+| Docker build, dependency check and Compose startup | Passed locally with Docker Desktop; healthy on port 8010 |
+| Linux CPU tests inside the built Docker image | 63 passed; PyTorch 2.14.0+cpu, no CUDA packages |
+| Docker front end, API and storage permissions | Passed; HTTP 200, custom theme loaded, non-root user, writable model cache |
+| Remote Linux CI execution | Not run locally |
+| Human-reviewed held-out quality benchmark | Not run: annotations and hosted generation pending |
+
+The downloaded media and model weights are local runtime artifacts excluded from Git.
+The software tests use scripted or mocked model responses and are not evidence of answer
+quality, model safety, prompt-injection resistance, or a completed 40-question benchmark.
+The initial CPU validation made no paid calls. A subsequent live OpenAI smoke test
+ingested a 45-second MIT lecture excerpt, searched and inspected it, and returned a
+supported answer with a playable 30-second citation and eight frame endpoints (all HTTP
+200). The answer correctly identified arrays and pointer-based/linked data structures
+against the supplied lecture transcript. Answer latency was 16.42 seconds over three
+model calls. Total estimated ingestion plus answer cost was EUR 0.015290352, including
+the configured conversion and safety margin. This is one smoke test, not a benchmark.
+
+The ready excerpt remains in the local demo library. Its timestamps are relative to the
+excerpt; 0 seconds corresponds to 05:00 in the original lecture. See the recorded
+[live session](LIVE_SESSION.md).
+
+## Summary regression
+
+The question `Summarize the video` originally failed for the user-added YouTube video
+`1QNsdr-Qx_I`: the agent requested a fourth inspection after reaching its three-inspection
+limit. Exhausted tools are now removed and the final answer is forced after three
+inspections. Repair feedback reports exact validation issues and allowed citation IDs.
+
+The live regression returned HTTP 200 with status `partial`, three inspected source
+intervals, six model calls including one citation repair, and a 61.26-second latency.
+Estimated request cost was EUR 0.066571296. Only part of the 162.93-second video was
+inspected, so this result deliberately does not claim full-video coverage. This is a
+functional regression check, not a manually scored benchmark or a claim about all summaries.
+
+To reproduce tests within a restricted workspace, create `runtime` and use a new test
+directory: `pytest -q --basetemp=runtime/pytest-local`. Pytest removes an existing
+`--basetemp` directory on startup; reserve that directory exclusively for test artifacts.
+
+Docker validation used a separate persistent library and no paid inference calls.
+Hosted generation in Docker and first-time model downloads were not exercised.
