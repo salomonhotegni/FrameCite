@@ -1,6 +1,6 @@
 # FrameCite
 
-**Ask your videos. Check the evidence.**
+[![demo](assets/framecite_display.png)](assets/framecite_display.png)
 
 A video knowledge agent that searches spoken explanations and visual descriptions,
 inspects original frames, and returns claims with playable timestamp citations.
