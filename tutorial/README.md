@@ -6,10 +6,6 @@ Follow the chapters in order. Each explains which file to create, what its impor
 
 The explanations show selected code chunks. **Appendix A includes the complete application code, tests, and build configuration**, including every import and function body. You can type the files yourself or copy the linked source into a separate rebuild folder. The linked repository files remain authoritative if the project changes after this tutorial.
 
-This is the video project, not the earlier document-based EvidenceDesk proposal. Its implemented evaluation uses **20 development and 40 held-out cases**, with the variants `transcript`, `multimodal_rag`, and `agent`.
-
-**Tutorial verification:** the 34 appendix files were extracted into a disposable reconstruction folder. That reconstructed package passed all 63 CPU tests, Ruff lint, and formatting checks using the existing pinned virtual environment. All 173 local links/section references were checked, and the isolated schema, storage, windowing, rank-fusion, and theme checkpoints ran successfully. This verification did not reinstall dependencies or make paid inference calls.
-
 ## Contents
 
 1. [Understand the system](#01-understand-the-system)
