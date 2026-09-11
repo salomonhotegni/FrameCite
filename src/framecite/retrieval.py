@@ -4,6 +4,8 @@ import uuid
 
 from rank_bm25 import BM25Okapi
 
+from .hardware import LocalRuntime
+
 
 def words(text):
     return re.findall(r"\w+", text.lower())
@@ -23,22 +25,41 @@ class Retriever:
 
         self.settings, self.store = settings, store
         self.encoder = encoder
+        self.runtime = LocalRuntime(settings, "embedding")
+        self._encoder_plan = None
         self.client = client or QdrantClient(path=str(settings.data_dir / "index"))
         self.lock = threading.RLock()
 
     def encode(self, texts, query=False):
-        if self.encoder is None:
-            from sentence_transformers import SentenceTransformer
-
-            self.encoder = SentenceTransformer(
-                self.settings.embedding_model,
-                revision=self.settings.embedding_revision,
-                device="cpu",
-                trust_remote_code=False,
-            )
         if query:
             texts = ["Represent this sentence for searching relevant passages: " + t for t in texts]
-        return self.encoder.encode(texts, normalize_embeddings=True).tolist()
+        if self.encoder is not None and self._encoder_plan is None:
+            return self.encoder.encode(texts, normalize_embeddings=True).tolist()
+
+        def encode_on(plan):
+            if self.encoder is None or self._encoder_plan != plan:
+                import gc
+
+                import torch
+                from sentence_transformers import SentenceTransformer
+
+                self.encoder = None
+                gc.collect()
+                if self._encoder_plan and self._encoder_plan.device == "cuda":
+                    torch.cuda.empty_cache()
+                self._encoder_plan = plan
+                self.encoder = SentenceTransformer(
+                    self.settings.embedding_model,
+                    revision=self.settings.embedding_revision,
+                    device=f"cuda:{plan.device_index}" if plan.device == "cuda" else "cpu",
+                    trust_remote_code=False,
+                    model_kwargs={"torch_dtype": getattr(torch, plan.precision)},
+                )
+            return self.encoder.encode(
+                texts, normalize_embeddings=True, batch_size=self.settings.embedding_batch_size
+            ).tolist()
+
+        return self.runtime.run(encode_on)
 
     def index(self, segments):
         from qdrant_client import models

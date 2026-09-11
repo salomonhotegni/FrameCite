@@ -130,7 +130,14 @@ def test_agent_search_inspect_answer_and_clip_api(settings, store, retriever, vi
     assert clip.status_code == 200 and clip.headers["content-type"] == "video/mp4"
     assert client.get(result["sources"][0]["frame_urls"][0]).status_code == 200
     trace = client.get("/traces/" + result["trace_id"]).json()
-    assert [x["event"] for x in trace] == ["start", "search", "inspect", "answer"]
+    assert [x["event"] for x in trace] == [
+        "start",
+        "local_inference",
+        "search",
+        "inspect",
+        "answer",
+    ]
+    assert trace[1]["component"] == "embedding"
     app.state.ingestor.executor.shutdown()
 
 

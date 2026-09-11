@@ -29,6 +29,13 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_revision: str = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
     whisper_model: str = "small.en"
+    device: Literal["cpu", "cuda", "auto"] = "cpu"
+    embedding_device: Literal["cpu", "cuda", "auto"] | None = None
+    whisper_device: Literal["cpu", "cuda", "auto"] | None = None
+    device_index: int = Field(default=0, ge=0)
+    embedding_precision: Literal["float32", "float16"] = "float32"
+    embedding_batch_size: int = Field(default=16, ge=1, le=256)
+    whisper_compute_type: Literal["auto", "int8", "float32", "float16", "int8_float16"] = "auto"
 
     @model_validator(mode="after")
     def provider_defaults(self):

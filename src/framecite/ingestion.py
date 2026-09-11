@@ -104,7 +104,7 @@ class Ingestor:
             cues = (
                 media.subtitles(caption, duration)
                 if caption
-                else media.transcribe(path, self.settings)
+                else media.transcribe(path, self.settings, trace=trace)
             )
             transcript_file.write_text(json.dumps([c.model_dump() for c in cues]), encoding="utf-8")
         intervals = list(media.windows(duration))
@@ -158,5 +158,6 @@ class Ingestor:
             segments.append(segment)
         self.store.update_video(vid, state="indexing", progress=0.9)
         self.retriever.index(segments)
+        trace.write("local_inference", component="embedding", **self.retriever.runtime.status())
         self.store.update_video(vid, state="ready", progress=1)
         trace.write("ready", video_id=vid, segments=len(segments))

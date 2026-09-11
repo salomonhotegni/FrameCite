@@ -1,0 +1,21 @@
+# docker compose -f compose.yaml -f compose.gpu.yaml up --build -d
+services:
+  framecite:
+    image: framecite-gpu:local
+    build:
+      args:
+        TORCH_VERSION: 2.11.0+cu128
+        TORCH_INDEX_URL: https://download.pytorch.org/whl/cu128
+        SETUPTOOLS_VERSION: 78.1.0
+    environment:
+      FRAMECITE_DEVICE: cuda
+      FRAMECITE_WHISPER_COMPUTE_TYPE: auto
+      # Linux pip CUDA libraries must be visible before CTranslate2 is imported.
+      LD_LIBRARY_PATH: /usr/local/lib/python3.13/site-packages/nvidia/cublas/lib:/usr/local/lib/python3.13/site-packages/nvidia/cudnn/lib:/usr/local/lib/python3.13/site-packages/nvidia/cuda_runtime/lib
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

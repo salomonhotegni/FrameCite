@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 
+from .hardware import LocalRuntime
 from .schema import Cue, FrameCiteError
 
 
@@ -114,7 +115,7 @@ def subtitles(path, duration):
     return cues
 
 
-def transcribe(path, settings):
+def transcribe(path, settings, trace=None):
     import av
 
     with av.open(str(path), options={"protocol_whitelist": "file"}) as container:
@@ -122,13 +123,30 @@ def transcribe(path, settings):
             return []
     from faster_whisper import WhisperModel
 
-    model = WhisperModel(settings.whisper_model, device="cpu", compute_type="int8")
-    chunks, _ = model.transcribe(str(path), language="en", beam_size=1, vad_filter=True)
-    return [
-        Cue(start=s.start, end=s.end, text=s.text.strip())
-        for s in chunks
-        if s.end > s.start and s.text.strip()
-    ]
+    runtime = LocalRuntime(settings, "whisper")
+
+    def transcribe_on(plan):
+        model = WhisperModel(
+            settings.whisper_model,
+            device=plan.device,
+            device_index=plan.device_index,
+            compute_type=plan.precision,
+        )
+        try:
+            chunks, _ = model.transcribe(str(path), language="en", beam_size=1, vad_filter=True)
+            # Consume the lazy generator here so CUDA failures also trigger fallback.
+            return [
+                Cue(start=s.start, end=s.end, text=s.text.strip())
+                for s in chunks
+                if s.end > s.start and s.text.strip()
+            ]
+        finally:
+            del model
+
+    result = runtime.run(transcribe_on)
+    if trace:
+        trace.write("local_inference", component="whisper", **runtime.status())
+    return result
 
 
 def make_clip(path, start, end, dest, settings):

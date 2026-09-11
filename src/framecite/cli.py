@@ -44,6 +44,7 @@ def main():
             "framecite.api:app_factory", factory=True, host=args.host, port=args.port, workers=1
         )
     elif args.command == "doctor":
+        from .hardware import diagnostics
         from .media import binary
 
         print(
@@ -54,6 +55,7 @@ def main():
                     "provider": settings.provider,
                     "data_dir": str(settings.data_dir.resolve()),
                     "model": settings.model,
+                    "local_inference": diagnostics(settings),
                 },
                 indent=2,
             )

@@ -146,6 +146,15 @@ class Trace:
             kind=kind,
             provider=settings.provider,
             model=settings.model,
+            local_inference={
+                "device": settings.device,
+                "embedding_device": settings.embedding_device,
+                "whisper_device": settings.whisper_device,
+                "device_index": settings.device_index,
+                "embedding_precision": settings.embedding_precision,
+                "embedding_batch_size": settings.embedding_batch_size,
+                "whisper_compute_type": settings.whisper_compute_type,
+            },
             pricing={
                 "input_usd_per_million": settings.input_usd_per_million,
                 "output_usd_per_million": settings.output_usd_per_million,

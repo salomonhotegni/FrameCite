@@ -19,6 +19,11 @@ implementation, not an NVIDIA VSS deployment or an NVIDIA-endorsed product.
 Requires Python 3.13 and FFmpeg. The development extra includes a portable
 FFmpeg fallback; Docker installs FFmpeg. No GPU is required.
 
+Optional NVIDIA GPU acceleration is available for embeddings and speech transcription.
+Set `FRAMECITE_DEVICE=auto` for per-backend detection with CPU fallback, or `cuda` to
+require GPU execution. CPU remains the default. See the [GPU setup guide](docs/GPU.md)
+for precision settings, independent component overrides, diagnostics, and GPU Docker startup.
+
 ```powershell
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements-lock.txt
@@ -72,7 +77,7 @@ from application code, so later source changes rebuild faster.
 
 1. Validate the local upload or download one public HTTPS video.
 2. Enforce 500 MB, one hour, supported containers, and maximum 4K input.
-3. Read subtitles, or transcribe English audio locally with faster-whisper CPU int8.
+3. Read subtitles, or transcribe English audio locally with faster-whisper (CPU int8 by default; optional CUDA).
 4. Create 30-second windows with five-second overlap, preserving media timestamps.
 5. Describe four sampled frames per window using the selected hosted vision model.
 6. Index transcript and visual descriptions using BGE-small, Qdrant and BM25.

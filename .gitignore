@@ -1,5 +1,6 @@
 .env
 .venv/
+.venv-gpu/
 runtime/
 __pycache__/
 *.egg-info/
@@ -11,4 +12,3 @@ dist/
 *.mov
 *.webm
 *.sqlite*
-

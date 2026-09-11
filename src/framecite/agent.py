@@ -73,6 +73,7 @@ class Agent:
             counters["search"] += 1
             mode = "transcript" if request.variant == "transcript" else "multimodal"
             found = self.retriever.search(query, request.video_ids, mode)
+            trace.write("local_inference", component="embedding", **self.retriever.runtime.status())
             available.update(s.id for s in found)
             trace.write("search", query=query, segment_ids=[s.id for s in found])
             return found

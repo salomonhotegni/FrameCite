@@ -1,5 +1,13 @@
 # Build FrameCite: from the first import to a working video agent
 
+**GPU extension (2026-09-11):** this tutorial's complete appendix preserves the original
+CPU reference snapshot. The current app also supports optional GPU execution. After
+reproducing this snapshot, follow [GPU setup](../docs/GPU.md) and read
+[hardware.py](../src/framecite/hardware.py), [test_hardware.py](../tests/test_hardware.py),
+and [compose.gpu.yaml](../compose.gpu.yaml). Use the current linked configuration,
+media, retrieval, tracing, API, and Docker files when adding the extension; the older
+embedded snapshots intentionally do not include it.
+
 This tutorial reconstructs **FrameCite v0.1**, based on the repository on **2026-09-10**. You will build an application that accepts uploaded videos or public video links, prepares speech and visual evidence, and answers questions with playable timestamp citations.
 
 Follow the chapters in order. Each explains which file to create, what its imports and main functions do, how it connects to the preceding files, and what to check. The order is a **learning/dependency order**, not a reconstruction of historical commits. Some intermediate files cannot run until their dependencies are written.

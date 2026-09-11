@@ -57,3 +57,28 @@ directory: `pytest -q --basetemp=runtime/pytest-local`. Pytest removes an existi
 
 Docker validation used a separate persistent library and no paid inference calls.
 Hosted generation in Docker and first-time model downloads were not exercised.
+
+## Optional GPU implementation (2026-09-11)
+
+| Check | Result |
+|---|---|
+| Windows CPU regression tests | 74 passed |
+| GPU Docker image build and `pip check` | Passed; PyTorch 2.11.0+cu128, setuptools 78.1.0 |
+| CPU regression tests inside GPU image | 74 passed; one upstream Starlette/AnyIO deprecation warning |
+| Device/precision selection and execution limits | Mocked tests cover independent backends, invalid settings, single CPU retry and explicit CUDA errors |
+| Real local models on Windows in `auto` mode | BGE returned two 384-dimensional vectors on CPU; Whisper transcribed synthetic speech after a CUDA failure and CPU retry |
+| Real local models in GPU image with `auto` | Passed on CPU after CUDA was detected as unavailable; BGE shape (2, 384) and correct synthetic-speech transcription |
+| Docker GPU visibility | NVIDIA RTX 500 Ada Generation Laptop GPU, 4094 MiB, visible through `nvidia-smi` |
+| Real CUDA model execution | Blocked by host/container driver initialization; not verified |
+
+The CUDA smoke test failed before loading models: `cudaGetDeviceCount` returned
+error 500 (`named symbol not found`). Calling `libcuda.so.1`'s `cuInit(0)` in a
+separate, unmodified `python:3.13-slim` GPU container also returned 500. This isolates
+the failure from FrameCite and its PyTorch installation. Tested environment:
+Windows NVIDIA driver 596.58, Docker Engine 26.1.1, WSL 2.4.12.0,
+kernel 5.15.167.4-1. Successful `nvidia-smi` alone does not verify CUDA computation.
+
+No GPU throughput, GPU memory benchmark, or speedup is claimed. These checks made
+no hosted inference calls and used cached model weights plus synthetic speech.
+The existing CPU environment and private `.env` were preserved. See
+[GPU setup and troubleshooting](GPU.md) before enabling explicit CUDA locally.

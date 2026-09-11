@@ -62,6 +62,12 @@ def create_app(settings=None, store=None, retriever=None, provider=None, with_ui
             "budget": store.budget(),
             "model": settings.model,
             "configuration_sha256": settings.fingerprint(),
+            "local_inference": {
+                "device": settings.device,
+                "embedding": retriever.runtime.status(),
+                "whisper_device": settings.whisper_device or settings.device,
+                "whisper_compute_type": settings.whisper_compute_type,
+            },
         }
 
     @app.get("/videos")

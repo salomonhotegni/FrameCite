@@ -12,9 +12,15 @@ metadata rather than tool-supplied paths. The original media remains unchanged.
 
 Each segment has a stable ID, video ID, start/end, transcript, generated visual description
 and observed frame times. Separate Qdrant collections hold transcript-only and multimodal
-embeddings. BGE-small uses CPU and a pinned revision. BM25 is computed over the selected
+embeddings. BGE-small uses a pinned revision and defaults to CPU. BM25 is computed over the selected
 video subset. Reciprocal-rank fusion combines the top twenty from each retriever and
 returns five distinct segments. Gold answers and evaluation labels never enter this path.
+
+Local inference uses independent PyTorch/CTranslate2 device resolution through
+`hardware.py`. CPU, explicit CUDA, and automatic CUDA with a bounded CPU fallback are
+supported for embeddings and transcription. Precision and device settings enter the
+configuration fingerprint, and resolved execution plans enter traces. See [GPU setup](GPU.md).
+Hosted vision/generation and the existing CPU video codec path are unaffected.
 
 The LangGraph reasoning node calls provider tools, validates their arguments and executes
 them sequentially. Inspection exposes neighboring segment IDs and actual evidence.
