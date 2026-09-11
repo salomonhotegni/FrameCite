@@ -93,13 +93,7 @@ python --version
 
 Adjust the reference path for your machine. Relative commands run from the rebuild root; Markdown links point to the original repository beside this tutorial.
 
-For each chapter, create the named file and fill it from the complete appendix. Alternatively, copy one file, then study and modify it:
-
-```powershell
-Copy-Item -LiteralPath (Join-Path $referenceRoot 'pyproject.toml') -Destination 'pyproject.toml'
-```
-
-Do not copy the original `.env`, `.venv`, or `runtime` folder. They contain credentials, machine-specific dependencies, or private media/state. Create your own configuration from the public template.
+For each chapter, create the named file and fill it from the complete appendix.
 
 ## 03. Package and dependencies
 
