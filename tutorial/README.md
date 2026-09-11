@@ -82,7 +82,7 @@ You need basic Python functions/classes, JSON, HTTP, and **Python 3.13**. No GPU
 Commands in this tutorial use PowerShell. The following refuses to reuse an existing rebuild folder:
 
 ```powershell
-$referenceRoot = 'C:\Users\shote\Documents\ML\Personal\UPSKILL\NVIDIA\FrameCite'
+$referenceRoot = 'C:\Path-to\FrameCite'
 $rebuildRoot = Join-Path (Split-Path $referenceRoot -Parent) 'FrameCite-rebuild'
 if (Test-Path -LiteralPath $rebuildRoot) { throw 'Choose a new empty rebuild folder.' }
 New-Item -ItemType Directory -Path $rebuildRoot | Out-Null
