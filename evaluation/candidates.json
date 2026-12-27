@@ -58,34 +58,6 @@
       "reviewed": false
     },
     {
-      "id": "heldout-spoken-09",
-      "split": "heldout",
-      "category": "spoken",
-      "question": "What is a collision in a hash table?",
-      "reviewed": false
-    },
-    {
-      "id": "heldout-spoken-10",
-      "split": "heldout",
-      "category": "spoken",
-      "question": "Why does a direct-access array become impractical for a large key universe?",
-      "reviewed": false
-    },
-    {
-      "id": "heldout-spoken-11",
-      "split": "heldout",
-      "category": "spoken",
-      "question": "What guarantee is provided by the sorting algorithm explained in the lecture?",
-      "reviewed": false
-    },
-    {
-      "id": "heldout-spoken-12",
-      "split": "heldout",
-      "category": "spoken",
-      "question": "What assumptions underlie the expected lookup cost discussed in the hashing lecture?",
-      "reviewed": false
-    },
-    {
       "id": "dev-visual-01",
       "split": "dev",
       "category": "visual",
@@ -135,38 +107,10 @@
       "reviewed": false
     },
     {
-      "id": "heldout-visual-08",
-      "split": "heldout",
-      "category": "visual",
-      "question": "What inequalities are written beside the binary-search interval?",
-      "reviewed": false
-    },
-    {
       "id": "heldout-visual-09",
       "split": "heldout",
       "category": "visual",
       "question": "Which keys share a bucket in the illustrated hash-table example?",
-      "reviewed": false
-    },
-    {
-      "id": "heldout-visual-10",
-      "split": "heldout",
-      "category": "visual",
-      "question": "What arrows connect keys to slots in the first hash-function diagram?",
-      "reviewed": false
-    },
-    {
-      "id": "heldout-visual-11",
-      "split": "heldout",
-      "category": "visual",
-      "question": "What terms appear in the written cost calculation for a resizing operation?",
-      "reviewed": false
-    },
-    {
-      "id": "heldout-visual-12",
-      "split": "heldout",
-      "category": "visual",
-      "question": "What board notation distinguishes keys from stored items?",
       "reviewed": false
     },
     {
@@ -212,13 +156,6 @@
       "reviewed": false
     },
     {
-      "id": "heldout-temporal-07",
-      "split": "heldout",
-      "category": "temporal",
-      "question": "How do the displayed search bounds change during the binary-search example?",
-      "reviewed": false
-    },
-    {
       "id": "heldout-temporal-08",
       "split": "heldout",
       "category": "temporal",
@@ -230,27 +167,6 @@
       "split": "heldout",
       "category": "temporal",
       "question": "How does the hash-table example change after a collision is introduced?",
-      "reviewed": false
-    },
-    {
-      "id": "heldout-temporal-10",
-      "split": "heldout",
-      "category": "temporal",
-      "question": "What is added to the explanation after the direct-access-array limitation is discussed?",
-      "reviewed": false
-    },
-    {
-      "id": "heldout-temporal-11",
-      "split": "heldout",
-      "category": "temporal",
-      "question": "Trace the successive states of the worked insertion example.",
-      "reviewed": false
-    },
-    {
-      "id": "heldout-temporal-12",
-      "split": "heldout",
-      "category": "temporal",
-      "question": "How does the lecturer move from a worst-case operation cost to a sequence-level cost?",
       "reviewed": false
     },
     {
@@ -310,34 +226,6 @@
       "reviewed": false
     },
     {
-      "id": "heldout-cross_video-09",
-      "split": "heldout",
-      "category": "cross_video",
-      "question": "Compare amortized and expected performance as explained in separate lectures.",
-      "reviewed": false
-    },
-    {
-      "id": "heldout-cross_video-10",
-      "split": "heldout",
-      "category": "cross_video",
-      "question": "What assumptions make array access and hash-table access efficient?",
-      "reviewed": false
-    },
-    {
-      "id": "heldout-cross_video-11",
-      "split": "heldout",
-      "category": "cross_video",
-      "question": "How does sorting help a set interface, and what alternative does hashing provide?",
-      "reviewed": false
-    },
-    {
-      "id": "heldout-cross_video-12",
-      "split": "heldout",
-      "category": "cross_video",
-      "question": "Compare how the lectures handle an expensive individual operation within a broader performance argument.",
-      "reviewed": false
-    },
-    {
       "id": "dev-absent-01",
       "split": "dev",
       "category": "absent",
@@ -363,6 +251,148 @@
       "split": "dev",
       "category": "absent",
       "question": "Which Kubernetes deployment file is recommended for this course?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-absent-13",
+      "split": "heldout",
+      "category": "absent",
+      "question": "How does quicksort choose its pivot?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-absent-14",
+      "split": "heldout",
+      "category": "absent",
+      "question": "How does linear probing find a free slot after a collision?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-absent-15",
+      "split": "heldout",
+      "category": "absent",
+      "question": "How does a red-black tree stay balanced after an insertion?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-absent-16",
+      "split": "heldout",
+      "category": "absent",
+      "question": "What is the running time of radix sort?",
+      "reviewed": false
+    }
+  ],
+  "reserve": [
+    {
+      "id": "heldout-spoken-09",
+      "split": "heldout",
+      "category": "spoken",
+      "question": "What is a collision in a hash table?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-spoken-10",
+      "split": "heldout",
+      "category": "spoken",
+      "question": "Why does a direct-access array become impractical for a large key universe?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-spoken-11",
+      "split": "heldout",
+      "category": "spoken",
+      "question": "What guarantee is provided by the sorting algorithm explained in the lecture?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-spoken-12",
+      "split": "heldout",
+      "category": "spoken",
+      "question": "What assumptions underlie the expected lookup cost discussed in the hashing lecture?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-visual-08",
+      "split": "heldout",
+      "category": "visual",
+      "question": "What inequalities are written beside the binary-search interval?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-visual-10",
+      "split": "heldout",
+      "category": "visual",
+      "question": "What arrows connect keys to slots in the first hash-function diagram?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-visual-11",
+      "split": "heldout",
+      "category": "visual",
+      "question": "What terms appear in the written cost calculation for a resizing operation?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-visual-12",
+      "split": "heldout",
+      "category": "visual",
+      "question": "What board notation distinguishes keys from stored items?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-temporal-07",
+      "split": "heldout",
+      "category": "temporal",
+      "question": "How do the displayed search bounds change during the binary-search example?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-temporal-10",
+      "split": "heldout",
+      "category": "temporal",
+      "question": "What is added to the explanation after the direct-access-array limitation is discussed?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-temporal-11",
+      "split": "heldout",
+      "category": "temporal",
+      "question": "Trace the successive states of the worked insertion example.",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-temporal-12",
+      "split": "heldout",
+      "category": "temporal",
+      "question": "How does the lecturer move from a worst-case operation cost to a sequence-level cost?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-cross_video-09",
+      "split": "heldout",
+      "category": "cross_video",
+      "question": "Compare amortized and expected performance as explained in separate lectures.",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-cross_video-10",
+      "split": "heldout",
+      "category": "cross_video",
+      "question": "What assumptions make array access and hash-table access efficient?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-cross_video-11",
+      "split": "heldout",
+      "category": "cross_video",
+      "question": "How does sorting help a set interface, and what alternative does hashing provide?",
+      "reviewed": false
+    },
+    {
+      "id": "heldout-cross_video-12",
+      "split": "heldout",
+      "category": "cross_video",
+      "question": "Compare how the lectures handle an expensive individual operation within a broader performance argument.",
       "reviewed": false
     },
     {

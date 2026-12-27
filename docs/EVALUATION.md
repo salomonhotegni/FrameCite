@@ -2,17 +2,34 @@
 
 ## Current status
 
-Software fixtures and the blind review tools are implemented. The real-video benchmark is **not yet measured**.
+Software fixtures and the blind review tools are implemented. The held-out study is **not yet run**.
 `evaluation/candidates.json` contains question candidates requiring video review, not gold
 answers. Do not describe those candidates or scripted tests as a completed held-out study.
+
+## The study, fixed before any held-out answer exists
+
+- **Size:** 20 held-out questions, four of each type: spoken explanation, visually dependent facts,
+  temporal reasoning, cross-video comparison and absent answers. All three systems answer each one,
+  so there are 60 answers. The first plan had 40 held-out questions. It was reduced on 2026-12-27,
+  after the development check and before any held-out question had been asked, to what one person can
+  check and one reviewer can score.
+- **Main result:** how many of the 20 the default mode, `multimodal_rag`, answers correctly, with its
+  95% interval. At 16 of 20 that is 56% to 94%. Comparisons between systems and question types are
+  descriptive.
+- **Questions:** an AI assistant chose 16 of the earlier candidates that the lectures appear to cover,
+  from their transcripts and boards. It wrote four new absent questions on nearby subjects, because
+  the earlier ones were too easy to decline. A person verifies all of them and writes the facts.
+- **Scoring:** by someone who has not worked on FrameCite and sees only the reviewer page.
+- **Publication:** the result is published whether it is good or bad.
+
+The other candidates are kept under `reserve` for a later version, which needs fresh questions.
 
 ## Annotation and freeze
 
 Use the three lectures in `corpus/manifest.json`. Ingest them, record their local video IDs
 and SHA-256 checksums, and review each candidate against the actual media. Replace any
-question the selected lectures cannot support. Keep 20 dev and 40 held-out cases, with
-eight held-out cases each for spoken explanation, visually dependent facts, temporal
-reasoning, cross-video comparison, and absent answers. A visual case requires a fact not
+question the selected lectures cannot support with another of the same type. Development questions
+are optional: check as many as are useful for refining the system. A visual case requires a fact not
 recoverable from its transcript. Temporal cases require at least two observed stages.
 Cross-video cases require evidence in at least two videos. Absent questions must be checked
 against the whole selected library, not just the initial retrieval results.
@@ -37,7 +54,8 @@ against the whole selected library, not just the initial retrieval results.
    marked as checked.
 
 Unfinished work stays in that browser. To continue elsewhere, or to change checked questions, run
-`framecite annotate` again: it starts from `evaluation/cases.jsonl`. Do not delete and re-add a
+`framecite annotate` again: it starts from `evaluation/cases.jsonl`. Where the two differ, the page
+keeps the work in the browser, unless the file holds a version that the browser has never seen. Do not delete and re-add a
 lecture after this, because its ID would change.
 
 Keep each interval within 45 seconds. A retrieved section lasts 30 seconds and must cover half of an
@@ -101,7 +119,8 @@ For each answer the reviewer:
 1. **Checks the citations, timed.** Each claim is rated `exact` (supported at the moment or words
    cited), `section` (supported only elsewhere in the cited section, or the claim cites no exact
    moment) or `none`. Generated descriptions do not establish support: watch the clip. The reference
-   facts stay hidden, so the time reflects the citations alone. Pausing, or leaving the tab, stops
+   facts stay hidden, so the time reflects the citations alone. The page asks the reviewer to play
+   something for every claim before going on, but cannot tell whether they watched it. Pausing, or leaving the tab, stops
    the clock.
 2. **Checks the content, not timed.** Marks each required fact as stated correctly or not, whether
    an absent question was clearly declined, and whether anything wrong or unsupported changes what a
@@ -111,15 +130,16 @@ For each answer the reviewer:
 The download is a CSV named after the reviewer, such as `review-1.csv`. Put all of them in the run
 folder. Reviewers may divide the answers; if two score the same one, the first file by name counts
 and the report gives their agreement and Cohen's kappa. Settle differences together and save the
-agreed rows as `review-final.csv`, which takes precedence and is left out of the agreement. Have at
-least a quarter of the answers scored twice.
+agreed rows as `review-final.csv`, which takes precedence and is left out of the agreement. If a second
+person is available, have at least a quarter of the answers scored twice. With one reviewer, say that
+agreement is unknown.
 
 ## Report
 
 `framecite report runtime/eval/run-001` writes `report.md`, by question type and system:
 
 - **Answer quality**: every required fact is correct and nothing misleading changes the answer; an
-  absent question is clearly declined.
+  absent question is clearly declined. It includes 95% intervals (Clopper-Pearson).
 - **Citation support** and **precision**: claims the cited section supports, and, among claims that
   cite an exact moment, those supported at that moment.
 - **Abstentions**: correct on absent questions, unnecessary on answerable ones.
@@ -132,8 +152,8 @@ least a quarter of the answers scored twice.
 
 Never silently discard failed questions.
 
-Targets: ≥80% on the 32 answerable questions, ≥90% supported cited claims, and at least
-7/8 correct abstentions. Subgroup n=8 is descriptive and too small for broad claims.
+Targets: ≥80% on the 16 answerable questions, ≥90% supported cited claims, and at least
+3/4 correct abstentions. Subgroup n=4 is descriptive and too small for broad claims.
 Report sample counts and failure examples. The three systems share the generation model,
 but differ in evidence and workflow; the comparison does not isolate every component.
 

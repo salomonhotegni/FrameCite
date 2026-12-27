@@ -14,6 +14,7 @@ from framecite.download import guarded_proxy
 from framecite.evaluation import freeze
 from framecite.ingestion import Ingestor
 from framecite.provider import Claude
+from framecite.review import CATEGORIES
 from framecite.schema import AskRequest, FrameCiteError
 from framecite.storage import Trace
 
@@ -158,25 +159,36 @@ def test_budget_failure_prevents_generation(settings, store, monkeypatch):
     assert error.value.code == "budget_exhausted"
 
 
-def test_freeze_refuses_unreviewed_annotations(settings, tmp_path):
+def test_freeze_needs_twenty_reviewed_held_out_questions(settings, tmp_path):
     path = tmp_path / "cases.jsonl"
     rows = [
         {
             "id": f"case-{i}",
-            "split": "dev" if i < 20 else "heldout",
-            "category": "spoken",
+            "split": "heldout",
+            "category": CATEGORIES[i % 5],
             "question": f"Question {i}?",
-            "video_ids": ["v"],
-            "required_facts": ["fact"],
-            "evidence": [{"video_id": "v", "start": 0, "end": 1}],
-            "answerable": True,
-            "reviewed": False,
+            "video_ids": ["v", "w"],
+            "required_facts": [] if CATEGORIES[i % 5] == "absent" else ["fact"],
+            "evidence": []
+            if CATEGORIES[i % 5] == "absent"
+            else [{"video_id": v, "start": 0, "end": 1} for v in ("v", "w")],
+            "answerable": CATEGORIES[i % 5] != "absent",
+            "reviewed": True,
         }
-        for i in range(60)
+        for i in range(20)
     ]
-    path.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
-    with pytest.raises(ValueError, match="Human annotation review"):
+    rows.append(rows[0] | {"id": "dev-1", "split": "dev", "question": "Practice?"})
+
+    def attempt(rows):
+        path.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
         freeze(path, tmp_path / "freeze.json", settings)
+
+    with pytest.raises(ValueError, match="Human annotation review"):
+        attempt([rows[0] | {"reviewed": False}, *rows[1:]])
+    with pytest.raises(ValueError, match="4 held-out questions of each type, found 3 spoken"):
+        attempt(rows[1:])
+    attempt(rows)
+    assert json.loads((tmp_path / "freeze.json").read_text())["status"] == "frozen"
 
 
 def test_configuration_fingerprint_excludes_credentials_and_paths(settings):

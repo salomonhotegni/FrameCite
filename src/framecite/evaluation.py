@@ -18,6 +18,7 @@ from .schema import StrictModel
 
 # A retrieved section lasts 30 seconds and must cover half of a gold interval to count as found.
 MAX_GOLD_SECONDS = 45
+HELD_OUT_PER_TYPE = 4
 # These say nothing about answer quality, so the run stops and can be resumed.
 STOP = {"budget_exhausted", "provider_auth", "provider_quota", "provider_unconfigured"}
 
@@ -79,13 +80,14 @@ def freeze(cases_path, output, settings):
         raise ValueError("Case IDs must be unique")
     if len({c.question.strip().casefold() for c in cases}) != len(cases):
         raise ValueError("Questions must be unique across development and held-out cases")
-    if sum(c.split == "dev" for c in cases) != 20 or sum(c.split == "heldout" for c in cases) != 40:
-        raise ValueError("Expected 20 dev and 40 held-out cases")
+    held_out = Counter(c.category for c in cases if c.split == "heldout")
+    if held_out != dict.fromkeys(CATEGORIES, HELD_OUT_PER_TYPE):
+        raise ValueError(
+            f"Expected {HELD_OUT_PER_TYPE} held-out questions of each type, found "
+            + ", ".join(f"{held_out[c]} {c}" for c in CATEGORIES)
+        )
     for case in cases:
         check(case)
-    expected = dict.fromkeys(CATEGORIES, 8)
-    if Counter(c.category for c in cases if c.split == "heldout") != expected:
-        raise ValueError("Held-out category counts must be eight each")
     lock = {
         "cases_sha256": digest(cases_path),
         "prompt_sha256": hashlib.sha256(
