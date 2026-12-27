@@ -218,6 +218,13 @@ The report compares answer quality, citation support, abstentions, verification 
 question type. The repository includes candidate questions, not fabricated gold annotations. Freezing
 requires 20 development and 40 held-out cases with human-verified facts and timestamps.
 No answer-quality score is claimed until that review and the paid evaluation run occur.
+
+So far there is only a small development check: five questions about one MIT lecture, scored by the
+author with AI help. Speech and descriptions (`multimodal_rag`) answered 4 of 5 correctly, Thorough
+(`agent`) 3 and speech only (`transcript`) 2. Thorough cost about nine times as much as speech and
+descriptions. This is too small to establish accuracy or rank the modes, and the answers predate the
+latest changes to cited frames. See [the details and limits](docs/VALIDATION.md#authors-scores-for-the-same-answers-2026-12-27).
+
 The CPU suite exercises real video decoding, indexing and playable clips with scripted
 provider responses; those are software checks, not a model benchmark.
 
