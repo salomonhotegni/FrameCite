@@ -34,6 +34,15 @@ PAGE_POLICY = (
 )
 
 
+class Assets(StaticFiles):
+    """Revalidate on every load so an upgrade never mixes old and new modules."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def progress_event(event, values, store):
     """Translate internal trace events into the public progress stream."""
     if event == "thinking":
@@ -498,7 +507,7 @@ def create_app(settings=None, store=None, retriever=None, provider=None, with_ui
                 headers={"Content-Security-Policy": PAGE_POLICY, "Cache-Control": "no-cache"},
             )
 
-        app.mount("/assets", StaticFiles(directory=WEB), name="assets")
+        app.mount("/assets", Assets(directory=WEB), name="assets")
         app = gr.mount_gradio_app(app, build_ui(), path="/classic", theme=app_theme(), css=CSS)
     return app
 

@@ -1,9 +1,11 @@
 """Behaviour added for the workspace: evidence checks, streaming, search and library control."""
 
 import json
+import re
 import shutil
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -11,7 +13,7 @@ from conftest import ScriptedProvider, call
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from framecite import transcript
+from framecite import api, transcript
 from framecite.agent import Agent
 from framecite.api import create_app
 from framecite.ingestion import Ingestor
@@ -289,9 +291,19 @@ def test_workspace_and_classic_interfaces_are_served(make_client):
     client = make_client(with_ui=True)
     page = client.get("/")
     assert "default-src 'self'" in page.headers["content-security-policy"]
-    for asset in ("app.js", "lib.js", "style.css", "icon.svg"):
-        assert f"/assets/{asset}" in page.text or asset == "lib.js"
-        assert client.get(f"/assets/{asset}").status_code == 200
+    web = Path(api.__file__).parent / "web"
+    # Every local reference, in the page and between modules, must resolve.
+    references = set(re.findall(r"/assets/([\w.-]+)", page.text))
+    for script in web.glob("*.js"):
+        references |= set(re.findall(r'from "\./([\w.-]+)"', script.read_text(encoding="utf-8")))
+    references |= set(re.findall(r"url\(([\w.-]+)\)", (web / "style.css").read_text("utf-8")))
+    assert {"app.js", "player.js", "style.css", "atkinson-next.woff2"} <= references
+    for name in references:
+        response = client.get(f"/assets/{name}")
+        assert response.status_code == 200, name
+        assert response.headers["cache-control"] == "no-cache"
+    symbols = set(re.findall(r'id="([\w-]+)"', (web / "icons.svg").read_text("utf-8")))
+    assert set(re.findall(r"icons\.svg#([\w-]+)", page.text)) <= symbols
     assert "FrameCite" in client.get("/classic/").text
 
 
@@ -479,8 +491,6 @@ def test_rejected_generation_releases_reservation(settings, store, monkeypatch):
 
 
 def test_ffmpeg_is_resolved_to_a_path_yt_dlp_accepts(settings):
-    from pathlib import Path
-
     from framecite.media import binary
 
     assert Path(binary(settings)).is_file()

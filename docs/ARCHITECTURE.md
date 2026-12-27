@@ -43,8 +43,12 @@ sent to the provider (base64 frames) are not logged. Trace answer text and searc
 may contain user content, so traces are local artifacts, not public telemetry.
 
 The workspace in `src/framecite/web` is plain HTML, CSS and JavaScript modules with no build
-step or third-party assets, served under a restrictive content security policy. All titles,
-transcripts and model output are inserted as text, never markup. The Gradio interface is mounted
+step, served under a restrictive content security policy. Nothing loads from other sites: the two
+open-licensed font families and the icons are bundled. `app.js` starts the page; `library.js`,
+`player.js`, `details.js` and `ask.js` each own one area and share `state.js`. All titles,
+transcripts and model output are inserted as text, never markup. The browser revalidates these files
+on every load, so an upgrade never mixes old and new modules. Frames are replaced in one step
+because a page can be loading one while another question inspects the same section. The Gradio interface is mounted
 at `/classic`. `/ask/stream` relays trace events as progress; when the client disconnects, the
 agent stops before its next tool or paid call.
 

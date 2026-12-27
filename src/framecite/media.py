@@ -3,6 +3,7 @@ import math
 import re
 import shutil
 import subprocess
+import uuid
 
 from .hardware import LocalRuntime
 from .schema import Cue, FrameCiteError
@@ -68,6 +69,20 @@ def windows(duration, length=30.0, overlap=5.0):
         start += length - overlap
 
 
+def _save_whole(picture, dest):
+    """Replace a frame in one step, as the browser may be loading the previous copy."""
+    temp = dest.with_name(f"{dest.stem}-{uuid.uuid4().hex}.tmp")
+    try:
+        picture.save(temp, format="JPEG", quality=85)
+        temp.replace(dest)
+    except PermissionError:
+        # Windows cannot replace an open file. The open copy shows the same moment.
+        if not dest.is_file():
+            raise
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def frames(path, start, end, output, count=8):
     """Decode actual presentation timestamps, including variable frame-rate media."""
     import av
@@ -91,7 +106,7 @@ def frames(path, start, end, output, count=8):
                 picture = frame.to_image()
                 picture.thumbnail((1280, 720))
                 dest = output / f"{len(result)}.jpg"
-                picture.save(dest, quality=85)
+                _save_whole(picture, dest)
                 result.append({"path": str(dest), "time": timestamp})
                 break
     if not result:

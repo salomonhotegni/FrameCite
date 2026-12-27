@@ -7,7 +7,7 @@ export function h(tag, props = {}, ...children) {
   for (const [key, value] of Object.entries(props)) {
     if (value === undefined || value === null || value === false) continue;
     if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
-    else if (key in node && key !== "list") node[key] = value;
+    else if (key in node) node[key] = value;
     else node.setAttribute(key, value === true ? "" : value);
   }
   node.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
@@ -96,8 +96,27 @@ export function upload(form, onProgress) {
   });
 }
 
-export function toast(message, kind = "info") {
-  const node = h("div", { className: `toast ${kind}` }, message);
+export function toast(message, { kind = "info", action, run } = {}) {
+  const node = h("div", { className: `toast ${kind}` }, message,
+    action && h("button", { type: "button", className: "link", onclick: () => { node.remove(); run(); } }, action));
   $("toasts").append(node);
-  setTimeout(() => node.remove(), kind === "error" ? 9000 : 5000);
+  setTimeout(() => node.remove(), kind === "error" || action ? 9000 : 4000);
 }
+
+// Runs an async action and reports any failure where the user will see it.
+export const guard = (fn) => async (...args) => {
+  try { return await fn(...args); } catch (error) {
+    if (error.name !== "AbortError") toast(error.message, { kind: "error" });
+  }
+};
+
+export function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  svg.append(document.createElementNS(svg.namespaceURI, "use"));
+  svg.firstChild.setAttribute("href", `/assets/icons.svg#${name}`);
+  return svg;
+}
+
+export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;

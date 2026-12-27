@@ -2,7 +2,7 @@
 
 [![CPU checks](https://github.com/salomonhotegni/FrameCite/actions/workflows/ci.yml/badge.svg)](https://github.com/salomonhotegni/FrameCite/actions/workflows/ci.yml)
 
-[![The FrameCite workspace: library, player with transcript, and an answer with timestamp citations](assets/framecite_display.png)](assets/framecite_display.png)
+[![The FrameCite workspace: videos on the left, the player with cited moments marked above its transcript, and an answer whose evidence cards show the frame and the quoted words](assets/framecite_display.png)](assets/framecite_display.png)
 
 *A generated sample lecture. The answer shown is scripted to illustrate the interface.*
 
@@ -46,11 +46,17 @@ Supplied English SRT/VTT subtitles avoid speech-model download and transcription
    time; **Retry** continues from the work already completed.
 2. **Find a moment.** Search every ready video from the top bar (press `/`). Search runs
    locally, needs no API key and costs nothing.
-3. **Ask.** Tick the videos to ask about. You see each search and inspection as it happens and
-   can stop at any point. Click a timestamp to play that moment. Follow-up questions keep the
-   context of the conversation, and answers are saved under **History**.
-4. **Get chapters.** The **Chapters** tab creates a summary that covers the full video, using
-   one model call (two if the first needs correcting).
+3. **Ask.** Questions are about the open video unless you choose others under **About**. You see
+   each search and the frames it looked at as it happens, and can stop at any point. Every claim
+   comes with its evidence: the frame, the time and, for speech, the exact words. Click it to play
+   that moment. The same moments are marked on the player and highlighted in the transcript.
+   Follow-up questions keep the context, and conversations are saved under **History**.
+4. **Get chapters.** **Create chapters** writes a summary that covers the full video, using one
+   model call (two if the first needs correcting). Chapters then divide the player's timeline.
+
+Shortcuts include `Space` to play, `N` and `P` to step through cited moments, and `A` to ask.
+The keyboard button in the top bar lists them all. The workspace also works on phones and in
+dark mode.
 
 **No API key?** FrameCite still transcribes videos and searches what was said. Add a key later
 and choose **Describe what's on screen** to include visuals.
@@ -210,7 +216,8 @@ provider responses; those are software checks, not a model benchmark.
 
 ## License and attribution
 
-Original code: MIT. Source video licensing is separate. The suggested MIT OCW corpus
+Original code: MIT. The bundled Atkinson Hyperlegible Next and Mono fonts are under the
+[SIL Open Font License 1.1](src/framecite/web/FONT-LICENSES.txt). Source video licensing is separate. The suggested MIT OCW corpus
 uses CC BY-NC-SA 4.0, subject to source-specific notices. Retain attribution and applicable
 terms for media, subtitles and derivatives; do not relicense them under MIT.
 Workshop files, original datasets, private keys and runtime media are not included.

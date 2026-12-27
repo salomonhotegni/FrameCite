@@ -2,66 +2,91 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>FrameCite</title>
 <link rel="icon" href="/assets/icon.svg">
+<link rel="preload" href="/assets/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/style.css">
+<script src="/assets/theme.js"></script>
 <script type="module" src="/assets/app.js"></script>
 </head>
-<body data-pane="watch">
+<body data-pane="watch" data-view="loading">
 <header class="top">
-  <a class="brand" href="/"><img src="/assets/icon.svg" alt="" width="28" height="28">FrameCite</a>
+  <a class="brand" href="/"><img src="/assets/icon.svg" alt="" width="26" height="26">FrameCite</a>
   <form id="search" role="search">
-    <input id="search-input" type="search" maxlength="500" autocomplete="off"
-      placeholder="Find a moment in any video" aria-label="Find a moment in any video">
+    <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#search"/></svg>
+    <input id="search-input" type="search" maxlength="500" autocomplete="off" enterkeyhint="search"
+      placeholder="Find a moment in your videos" aria-label="Find a moment in your videos">
     <kbd aria-hidden="true">/</kbd>
   </form>
-  <span id="budget" class="budget"></span>
-  <button id="theme" class="icon" type="button" aria-label="Switch light or dark theme">◐</button>
+  <span class="tools">
+    <span id="budget" title="Estimated spending on your model provider"></span>
+    <button id="keys" class="bare" type="button" aria-label="Keyboard shortcuts"><svg class="icon"><use href="/assets/icons.svg#keys"/></svg></button>
+    <button id="theme" class="bare" type="button" aria-label="Switch between light and dark"><svg class="icon"><use href="/assets/icons.svg#theme"/></svg></button>
+  </span>
 </header>
-<nav class="panes" aria-label="Sections">
-  <button type="button" data-go="library">Library</button>
-  <button type="button" data-go="watch">Watch</button>
-  <button type="button" data-go="ask">Ask</button>
-</nav>
-<p id="notice" class="notice" hidden></p>
+<p id="notice" hidden></p>
 <main>
   <section id="library" aria-labelledby="library-title">
-    <div class="head"><h2 id="library-title">Library</h2>
-      <button id="add" class="primary small" type="button">Add video</button></div>
+    <div class="head"><h2 id="library-title">Videos</h2>
+      <button id="add" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#plus"/></svg>Add</button></div>
     <ul id="videos"></ul>
   </section>
+
   <section id="watch" aria-label="Video">
-    <div id="welcome" hidden>
-      <h1>Ask your videos.<br>Check the evidence.</h1>
-      <p>Add a lecture, demo or talk. FrameCite transcribes it, indexes what is said and shown,
-        and answers questions with citations that jump to the exact moment.</p>
-      <button id="welcome-add" class="primary" type="button">Add your first video</button>
-      <p class="hint">You can also drop a file anywhere on this page.</p>
+    <div id="welcome">
+      <h1>Ask your videos.<br><mark>Check the evidence.</mark></h1>
+      <p>Add a lecture, demo or talk. FrameCite reads what was said and shown, then answers your
+        questions with the exact moments that back them up.</p>
+      <div id="welcome-form"></div>
     </div>
-    <div id="stage" hidden>
-      <video id="player" controls playsinline preload="metadata"></video>
-      <div id="timeline" aria-hidden="true"></div>
-      <div class="head"><h1 id="title"></h1><a id="origin" target="_blank" rel="noreferrer" hidden>Open original</a></div>
-      <p id="unplayable" class="hint" hidden>Your browser can’t play this file format directly.
-        Cited moments still play as converted clips.</p>
+    <div id="progress"></div>
+    <div id="screen">
+      <div id="picture">
+        <video id="player" playsinline preload="metadata" tabindex="-1"></video>
+        <p id="unplayable" hidden>Your browser can’t show this file format. Pick a moment below to play it as a converted clip.</p>
+      </div>
+      <div id="controls">
+        <div id="scrub">
+          <div id="lanes" aria-hidden="true"></div>
+          <input id="seek" type="range" min="0" step="0.1" value="0" aria-label="Position in video">
+          <div id="peek" aria-hidden="true" hidden></div>
+        </div>
+        <div class="buttons">
+          <button id="toggle" class="bare" type="button" aria-label="Play"><svg class="icon"><use href="/assets/icons.svg#play"/></svg></button>
+          <button id="rewind" class="bare" type="button" aria-label="Back 10 seconds"><svg class="icon"><use href="/assets/icons.svg#back"/></svg></button>
+          <span id="time"></span>
+          <button id="chapter" class="bare" type="button" hidden></button>
+          <span class="gap"></span>
+          <select id="speed" aria-label="Playback speed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+          <button id="captions" class="bare" type="button" aria-label="Captions" aria-pressed="false"><svg class="icon"><use href="/assets/icons.svg#captions"/></svg></button>
+          <button id="mute" class="bare" type="button" aria-label="Mute" aria-pressed="false"><svg class="icon"><use href="/assets/icons.svg#sound"/></svg></button>
+          <button id="full" class="bare" type="button" aria-label="Full screen"><svg class="icon"><use href="/assets/icons.svg#full"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <div id="details">
+      <div class="head"><h1 id="title"></h1><a id="origin" target="_blank" rel="noreferrer" hidden>Original</a></div>
       <div id="tabs" role="tablist" aria-label="Video details"></div>
       <div id="panel" role="tabpanel" tabindex="-1"></div>
+      <button id="follow" type="button" hidden>Back to current moment</button>
     </div>
   </section>
+
   <section id="ask" aria-labelledby="ask-title">
     <div class="head"><h2 id="ask-title">Ask</h2>
       <span><button id="history" class="link" type="button">History</button>
-      <button id="fresh" class="link" type="button" hidden>New conversation</button></span></div>
-    <div id="thread" aria-live="polite"></div>
+      <button id="fresh" class="link" type="button" hidden>New</button></span></div>
+    <div id="thread"></div>
+    <p id="announce" class="unseen" aria-live="polite"></p>
     <form id="composer" novalidate>
-      <p id="scope" class="hint"></p>
-      <textarea id="question" rows="3" minlength="3" maxlength="2000" required
+      <details id="scope"><summary></summary><div id="scope-list"></div></details>
+      <textarea id="question" rows="2" maxlength="2000" enterkeyhint="send"
         aria-label="Your question" placeholder="Ask about what was said or shown"></textarea>
       <div class="row">
         <select id="variant" aria-label="How to answer">
-          <option value="agent">Inspect frames and speech</option>
+          <option value="agent">Thorough: looks at frames</option>
           <option value="multimodal_rag">Quick: speech and descriptions</option>
           <option value="transcript">Quick: speech only</option>
         </select>
@@ -70,29 +95,42 @@
     </form>
   </section>
 </main>
+<nav aria-label="Sections">
+  <button type="button" data-go="library"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#film"/></svg>Videos</button>
+  <button type="button" data-go="watch"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#play"/></svg>Watch</button>
+  <button type="button" data-go="ask"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ask"/></svg>Ask</button>
+</nav>
+
 <dialog id="adder" aria-labelledby="adder-title">
-  <form id="add-form">
-    <div class="head"><h2 id="adder-title">Add a video</h2>
-      <button class="icon" type="button" data-close aria-label="Close">✕</button></div>
-    <label id="drop"><input id="file" type="file" accept=".mp4,.mov,.webm">
-      <strong id="file-name">Choose a video or drop it here</strong>
-      <span>MP4, MOV or WebM, up to 500 MB and 1 hour</span></label>
-    <p class="or">or</p>
-    <label class="field">Video link
-      <input id="url" type="url" maxlength="2048" placeholder="https://www.youtube.com/watch?v=…"></label>
-    <label class="field" id="subs-field">Subtitles (optional)
-      <input id="subs" type="file" accept=".srt,.vtt">
-      <span class="hint">English SRT or VTT. Skips transcription, so it’s faster.</span></label>
-    <label class="check"><input id="visuals" type="checkbox" checked>
-      <span>Describe what’s on screen<span class="hint" id="visuals-hint"></span></span></label>
-    <p id="add-error" class="error" role="alert" hidden></p>
-    <progress id="upload" max="1" value="0" hidden></progress>
-    <div class="row end"><button type="button" data-close>Cancel</button>
-      <button id="add-submit" class="primary" type="submit">Add video</button></div>
-  </form>
+  <div class="head"><h2 id="adder-title">Add a video</h2>
+    <button class="bare" type="button" data-close aria-label="Close"><svg class="icon"><use href="/assets/icons.svg#close"/></svg></button></div>
+  <div id="adder-form">
+    <form id="add-form" novalidate>
+      <label id="drop"><input id="file" type="file" accept=".mp4,.mov,.webm">
+        <strong id="file-name"></strong><span id="file-hint"></span></label>
+      <label class="field" id="url-field"><span>Or paste a link</span>
+        <input id="url" type="url" inputmode="url" maxlength="2048" placeholder="https://www.youtube.com/watch?v=…"></label>
+      <label class="field" id="subs-field"><span>Subtitles, if you have them</span>
+        <input id="subs" type="file" accept=".srt,.vtt">
+        <small>English SRT or VTT. Skips transcription, so it’s faster.</small></label>
+      <label class="check"><input id="visuals" type="checkbox" checked>
+        <span>Describe what’s on screen<small id="visuals-hint"></small></span></label>
+      <p id="add-error" class="error" role="alert" hidden></p>
+      <progress id="upload" max="1" value="0" aria-label="Upload progress" hidden></progress>
+      <button id="add-submit" class="primary" type="submit">Add video</button>
+    </form>
+  </div>
 </dialog>
-<dialog id="confirm"><form method="dialog"><h2 id="confirm-title"></h2><p id="confirm-text"></p>
+<dialog id="confirm" aria-labelledby="confirm-title"><form method="dialog"><h2 id="confirm-title"></h2><p id="confirm-text"></p>
   <div class="row end"><button value="">Keep</button><button value="yes" class="danger">Delete</button></div></form></dialog>
+<dialog id="shortcuts" aria-labelledby="shortcuts-title">
+  <div class="head"><h2 id="shortcuts-title">Keyboard shortcuts</h2>
+    <button class="bare" type="button" data-close aria-label="Close"><svg class="icon"><use href="/assets/icons.svg#close"/></svg></button></div>
+  <dl><dt><kbd>Space</kbd> or <kbd>K</kbd></dt><dd>Play or pause</dd><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Move 5 seconds</dd>
+    <dt><kbd>J</kbd> <kbd>L</kbd></dt><dd>Move 10 seconds</dd><dt><kbd>N</kbd> <kbd>P</kbd></dt><dd>Next or previous cited moment</dd>
+    <dt><kbd>C</kbd></dt><dd>Captions</dd><dt><kbd>M</kbd></dt><dd>Mute</dd><dt><kbd>F</kbd></dt><dd>Full screen</dd>
+    <dt><kbd>/</kbd></dt><dd>Find a moment</dd><dt><kbd>A</kbd></dt><dd>Ask a question</dd></dl>
+</dialog>
 <div id="toasts" role="status"></div>
 </body>
 </html>
