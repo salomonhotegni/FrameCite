@@ -170,6 +170,7 @@ nav { display: none; }
 .cut { top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--screen); }
 .cited { top: -2px; bottom: -2px; min-width: 9px; border: 2.5px solid var(--pen); border-radius: 6px; background: #ffcf3f2e; animation: rise .4s backwards; }
 #lanes .pin { top: -13px; z-index: 2; transform: translateX(-7px); cursor: pointer; box-shadow: 0 0 0 2.5px var(--screen); white-space: nowrap; } .pin:hover { background: #ffe07a; }
+.cited.loose { border-style: dashed; background: none; opacity: .75; } #lanes .pin.loose { background: var(--screen); color: var(--pen); outline: 1.5px dashed var(--pen); outline-offset: -1.5px; }
 #seek { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: none; cursor: pointer; border-radius: 9px; }
 #seek::-webkit-slider-runnable-track { height: 100%; }
 #seek::-webkit-slider-thumb { appearance: none; width: 4px; height: 54px; margin-top: -4px; border-radius: 4px; background: #fff; box-shadow: 0 0 0 2px #0b0a1299; }
@@ -236,6 +237,9 @@ nav { display: none; }
 .words { flex: 1; min-width: 0; padding: 4px 4px 4px 0; align-self: center; line-height: 1.45; } .words .number { display: inline-grid; vertical-align: 2px; margin-right: 7px; } .words small { display: block; margin-top: 5px; } .words > .time { margin-left: 6px; }
 .proof:not(:has(.thumb)) { padding: 12px 14px; }
 .proof q { quotes: "“" "”"; font: 17.5px/1.5 var(--spoken); }
+.proof.loose { background: none; box-shadow: none; outline: 1.5px dashed var(--soft); outline-offset: -1.5px; } .proof.loose:hover { background: var(--sunk) !important; } .proof.loose[aria-current=true] { outline: 2.5px dashed var(--ink); }
+.proof.loose .number { background: none; color: inherit; box-shadow: inset 0 0 0 1.5px currentColor; }
+.context { justify-self: start; margin: -2px 0 2px 8px; font-size: 13.5px; font-weight: 500; color: var(--soft); }
 .limits { padding: 11px 15px; border-radius: 14px; background: var(--sunk); font-size: 14.5px; }
 .problem { padding: 14px 16px; border-radius: 16px; background: var(--bad-bg); }
 .problem button { margin-top: 10px; }

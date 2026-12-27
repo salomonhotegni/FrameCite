@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     ffprobe: str = "ffprobe"
     # Concurrent hosted visual descriptions per video. Affects speed, not results.
     caption_workers: int = Field(default=4, ge=1, le=16)
+    # Ask the agent once to fix, narrow or remove claims that lack a verified quote or frame.
+    # Costs one more model call. Off until an evaluation shows that it helps.
+    revise_claims: bool = False
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_revision: str = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
     whisper_model: str = "small.en"

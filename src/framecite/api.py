@@ -17,6 +17,7 @@ from . import __version__, overview, transcript
 from .agent import Agent
 from .config import Settings
 from .download import validate_url
+from .evaluation import code_digests
 from .ingestion import Ingestor
 from .library import LibraryAccess, LibraryMiddleware, clear_library
 from .limits import BodyLimit, SameOriginWrites
@@ -66,6 +67,8 @@ def progress_event(event, values, store):
         }
     if event == "output_rejected":
         return {"stage": "repairing"}
+    if event == "revision_requested":
+        return {"stage": "revising"}
     return None
 
 
@@ -78,6 +81,7 @@ def create_app(settings=None, store=None, retriever=None, provider=None, with_ui
     agent = Agent(settings, store, retriever, provider)
     clip_lock = threading.Lock()
     library_access = LibraryAccess()
+    code = code_digests()  # As started: later edits to the files do not change this process.
 
     @asynccontextmanager
     async def lifespan(app):
@@ -155,6 +159,7 @@ def create_app(settings=None, store=None, retriever=None, provider=None, with_ui
             "budget": store.budget(),
             "model": settings.model,
             "configuration_sha256": settings.fingerprint(),
+            "code_sha256": code,
             "local_inference": {
                 "device": settings.device,
                 "embedding": retriever.runtime.status(),

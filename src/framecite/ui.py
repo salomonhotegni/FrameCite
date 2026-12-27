@@ -127,7 +127,7 @@ def build_ui():
             parts.append(
                 "<p>"
                 + html.escape(claim["text"])
-                + " "
+                + (" (no exact quote or frame) " if claim["evidence"] == "segment" else " ")
                 + " ".join(
                     f'<a href="#evidence-{html.escape(sid)}">[{i + 1}]</a>'
                     for i, sid in enumerate(claim["segment_ids"])

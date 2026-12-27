@@ -108,3 +108,18 @@ Checked on Linux, Python 3.13, CPU, with headless Chromium 161 and Firefox 162.
 | Windows | Automated tests only, in CI |
 
 No answer-quality claim is made: apart from that small run, the model responses in these checks were scripted.
+
+## Precise evidence and blind review (2026-12-27)
+
+Checked on Linux, Python 3.13, CPU, with a scripted model. No hosted model was called, so how often
+a real model cites the right frame is not known yet.
+
+| Check | Result |
+|---|---|
+| Ruff lint and formatting; CPU tests | Passed; 131 tests |
+| Claim citing two frames of a 30-second section | Cards, pins and playback used each frame's own time in Chromium and Firefox |
+| Claim whose quote was invented | Marked as having no exact quote or frame, on its card, its pin, the summary line and in copied text |
+| Answers saved before this change | Opened from History |
+| Phone layout, light and dark themes | Inspected |
+| Evaluation from run to report | Two questions, six scripted answers, scored in the reviewer page with Chromium and Firefox |
+| Revision of claims without exact evidence | Automated tests only |

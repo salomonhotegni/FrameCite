@@ -20,12 +20,15 @@ def main():
     )
     freeze.add_argument("cases")
     freeze.add_argument("--output", default="evaluation/freeze.json")
-    evaluate = commands.add_parser("evaluate")
+    evaluate = commands.add_parser(
+        "evaluate", help="Ask every question with each system. Makes paid model calls"
+    )
     evaluate.add_argument("cases")
-    evaluate.add_argument("--freeze", required=True)
+    evaluate.add_argument("--split", choices=["dev", "heldout"], default="heldout")
+    evaluate.add_argument("--freeze", help="Required for held-out questions")
     evaluate.add_argument("--output", required=True)
     evaluate.add_argument("--api", default="http://127.0.0.1:8000")
-    report = commands.add_parser("report")
+    report = commands.add_parser("report", help="Combine the scored review*.csv files")
     report.add_argument("folder")
     commands.add_parser("doctor", help="Check local prerequisites without paid calls")
     args = parser.parse_args()
@@ -61,14 +64,14 @@ def main():
             )
         )
     elif args.command in {"freeze", "evaluate", "report"}:
-        from . import evaluation
+        from . import evaluation, review
 
         if args.command == "freeze":
             evaluation.freeze(args.cases, args.output, settings)
         elif args.command == "evaluate":
-            evaluation.run(args.cases, args.freeze, args.output, args.api)
+            evaluation.run(args.cases, args.freeze, args.output, args.api, args.split)
         else:
-            evaluation.report(args.folder)
+            review.report(args.folder)
     else:
         from .ingestion import Ingestor
         from .provider import make_provider

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FrameCite answer review</title>
+<style>
+:root { color-scheme: light dark; --page: light-dark(#eef3f3, #10181a); --card: light-dark(#fff, #1a2527); --ink: light-dark(#12282c, #e8f0f0); --soft: light-dark(#4d6468, #a5b8ba); --line: light-dark(#b9c8ca, #47595c); --pen: #ffcb3d; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 17px/1.5 system-ui, sans-serif; }
+header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 10px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
+header b { margin-right: auto; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; max-width: 1500px; margin: 0 auto; padding: 24px; align-items: start; }
+#intro { grid-column: 1 / -1; max-width: 70ch; }
+#watch { position: sticky; top: 76px; }
+video { display: block; width: 100%; max-height: 60vh; background: #000; border-radius: 10px; }
+h1 { margin: 0 0 12px; font-size: 26px; line-height: 1.25; } h2 { margin: 28px 0 8px; font-size: 18px; }
+fieldset { margin: 0 0 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); } legend { float: left; width: 100%; margin-bottom: 6px; padding: 0; font-weight: 600; } legend + * { clear: both; }
+fieldset p { margin: 0 0 8px; } q { display: block; margin: 0 0 8px; font-family: Georgia, serif; }
+label { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; }
+button, input[type=text], textarea { font: inherit; color: inherit; } input[type=text], textarea { width: 100%; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+button { padding: 6px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; } button.main { background: var(--pen); border-color: var(--pen); color: #12282c; font-weight: 600; } button:disabled { opacity: .5; cursor: default; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; } .soft { color: var(--soft); font-size: 15px; } #problem { color: light-dark(#a3231b, #ffa69e); font-weight: 600; }
+:focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; } [hidden] { display: none !important; }
+@media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); padding: 16px; } #watch { position: static; order: -1; } }
+</style>
+<header><b id="where">Answer review</b><span id="clock" class="soft"></span><button id="pause" type="button" hidden>Pause</button><button id="save" type="button" hidden>Download scores</button></header>
+<main>
+  <section id="intro">
+    <h1>Check these answers against the videos</h1>
+    <p>Each answer was written by one of several systems. You are not told which one. If you recognise a pattern, ignore it and judge only what is in front of you.</p>
+    <p><strong>Step 1, timed.</strong> Open what each claim cites and decide whether the video supports it. Use Pause when you take a break. The clock also stops when you leave this tab.</p>
+    <p><strong>Step 2, not timed.</strong> Compare the answer with the facts it should contain.</p>
+    <p>Judge the original picture and sound, not what you already know about the subject. Your scores are kept in this browser until you download them.</p>
+    <label for="name">Your initials or reviewer number</label>
+    <input id="name" type="text" maxlength="40" autocomplete="off">
+    <p><button id="start" class="main" type="button">Start</button></p>
+  </section>
+  <section id="form" hidden></section>
+  <aside id="watch" hidden><video id="player" controls playsinline></video><p id="playing" class="soft" aria-live="polite">Choose a cited moment to play it here.</p></aside>
+</main>
+<script id="packet" type="application/json">__PACKET__</script>
+<script>
+"use strict";
+const packet = JSON.parse(document.getElementById("packet").textContent), answers = packet.answers;
+const $ = (id) => document.getElementById(id), KEY = `framecite-review-${packet.packet_id}`;
+let state = { name: "", at: 0, scores: {} };
+try { state = JSON.parse(localStorage.getItem(KEY)) || state; } catch { /* Private windows may refuse storage. */ }
+let paused = false, last = performance.now();
+
+const h = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.flat().filter((c) => c || c === 0)); return node; };
+const time = (s) => { s = Math.floor(s); const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${m}:${String(s % 60).padStart(2, "0")}`; };
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* Scores stay on the page. */ } };
+const current = () => answers[state.at];
+const score = (a = current()) => state.scores[a.review_id] ??= { step: 1, seconds: 0, claims: a.claims.map(() => ""), facts: a.facts.map(() => ""), misleading: "", abstained: "", notes: "", done: false };
+const finished = () => answers.filter((a) => state.scores[a.review_id]?.done).length;
+
+function play(video_id, at) {
+  const player = $("player"), src = `${packet.api}/videos/${video_id}/media`, { title, url } = packet.videos[video_id];
+  if (player.getAttribute("src") !== src) player.src = src;
+  const go = () => { player.currentTime = at; player.play().catch(() => {}); };
+  if (player.readyState) go(); else player.addEventListener("loadedmetadata", go, { once: true });
+  $("playing").replaceChildren(`${title}, from ${time(at)}. `, outside(url, at) || "");
+}
+function outside(url, at) {
+  if (!/^https:\/\/((www\.|m\.)?youtube\.com|youtu\.be)\//.test(url || "")) return null;
+  const link = new URL(url); link.searchParams.set("t", `${Math.floor(at)}s`);
+  return h("a", { href: link.href, target: "_blank", rel: "noreferrer" }, "Open on YouTube");
+}
+$("player").addEventListener("error", () => $("playing").prepend("This video did not load. Is FrameCite running? "));
+
+const several = (a) => new Set([...a.gold, ...a.claims.flatMap((c) => c.points)].map((p) => p.video_id)).size > 1;
+const place = (a, p) => (several(a) ? `${packet.videos[p.video_id].title}, ` : "");
+const choice = (name, value, text, picked, set) => h("label", {}, h("input", { type: "radio", name, value, checked: picked === value, onchange: () => { set(value); keep(); } }), text);
+
+function claimBox(a, s, claim, i) {
+  const exact = claim.points.some((p) => p.at !== null), set = (v) => { s.claims[i] = v; };
+  return h("fieldset", {}, h("legend", {}, `Claim ${i + 1}`), h("p", {}, claim.text), claim.quote && h("q", {}, claim.quote),
+    h("div", { className: "row" }, claim.points.map((p, n, all) => [
+      p.at !== null && h("button", { type: "button", onclick: () => play(p.video_id, p.at) }, `Play ${place(a, p)}${time(p.at)}`),
+      (all[n + 1]?.start !== p.start || all[n + 1].video_id !== p.video_id) && h("button", { type: "button", onclick: () => play(p.video_id, p.start) }, `Play ${place(a, p)}section ${time(p.start)} to ${time(p.end)}`)]).flat()),
+    exact && choice(`c${i}`, "exact", "Supported at the exact moment or words cited", s.claims[i], set),
+    choice(`c${i}`, "section", exact ? "Supported, but only elsewhere in the cited section" : "Supported somewhere in the cited section", s.claims[i], set),
+    choice(`c${i}`, "none", "Not supported by what is cited", s.claims[i], set));
+}
+const yesNo = (name, title, picked, set) => h("fieldset", {}, h("legend", {}, title), choice(name, "1", "Yes", picked, set), choice(name, "0", "No", picked, set));
+
+function draw() {
+  const a = current(), s = score(), first = s.step === 1;
+  const problem = h("p", { id: "problem", role: "alert" });
+  const parts = [h("p", { className: "soft" }, first ? "Step 1 of 2: check the citations" : "Step 2 of 2: check the content"), h("h1", { tabIndex: -1 }, a.question)];
+  if (a.status === "insufficient_evidence") parts.push(h("p", {}, "The answer says there is not enough evidence in the videos."));
+  if (a.limitations) parts.push(h("p", {}, `Stated limits: ${a.limitations}`));
+  if (first) {
+    parts.push(...a.claims.map((c, i) => claimBox(a, s, c, i)));
+    if (!a.claims.length) parts.push(h("p", {}, "It makes no claims, so there is nothing to check in this step."));
+  } else {
+    if (a.claims.length) parts.push(h("h2", {}, "The answer"), h("ol", {}, a.claims.map((c) => h("li", {}, c.text))));
+    if (a.answerable) {
+      parts.push(h("h2", {}, "Facts it should contain"), h("div", { className: "row" }, a.gold.map((g) => h("button", { type: "button", onclick: () => play(g.video_id, g.start) }, `Play reference ${place(a, g)}${time(g.start)} to ${time(g.end)}`))));
+      parts.push(...a.facts.map((fact, i) => yesNo(`f${i}`, `Stated correctly: ${fact}`, s.facts[i], (v) => { s.facts[i] = v; })));
+    } else {
+      parts.push(h("p", {}, "The videos do not answer this question."), yesNo("abstained", "Does the answer clearly say so?", s.abstained, (v) => { s.abstained = v; }));
+    }
+    parts.push(yesNo("misleading", "Does anything wrong or unsupported change what a reader would conclude?", s.misleading, (v) => { s.misleading = v; }));
+    parts.push(h("label", { htmlFor: "notes" }, "Notes, for example what is wrong or missing"), h("textarea", { id: "notes", rows: 3, value: s.notes, oninput: (e) => { s.notes = e.target.value; keep(); } }));
+  }
+  const next = () => {
+    const open = first ? s.claims : [...s.facts, s.misleading, ...(a.answerable ? [] : [s.abstained])];
+    if (open.includes("")) { problem.textContent = "Rate every item before you continue."; return; }
+    if (first) { tick(); s.step = 2; }
+    else {
+      s.done = true;
+      const later = answers.findIndex((x, i) => i > state.at && !state.scores[x.review_id]?.done), any = answers.findIndex((x) => !state.scores[x.review_id]?.done);
+      if (later >= 0 || any >= 0) state.at = later >= 0 ? later : any;
+      else { keep(); draw(); $("problem").textContent = "Every answer is scored. Download your scores and send them to the study owner."; return; }
+    }
+    keep(); show();
+  };
+  parts.push(problem, h("div", { className: "row" }, h("button", { type: "button", className: "main", onclick: next }, first ? "Continue to step 2" : "Save and go on"),
+    !first && h("button", { type: "button", onclick: () => { s.step = 1; keep(); show(); } }, "Back to step 1"),
+    h("button", { type: "button", disabled: !state.at, onclick: () => { state.at--; keep(); show(); } }, "Previous answer"),
+    h("button", { type: "button", disabled: state.at === answers.length - 1, onclick: () => { state.at++; keep(); show(); } }, "Next answer")));
+  $("form").replaceChildren(...parts.filter(Boolean)); tick();
+}
+function show() { $("player").pause(); draw(); scrollTo(0, 0); $("form").querySelector("h1").focus({ preventScroll: true }); }
+
+// Counts step 1 only, and only until it is finished once, so a second look does not add time.
+function tick() {
+  const now = performance.now(), passed = (now - last) / 1000; last = now;
+  if ($("form").hidden) return;
+  const s = score(), counting = s.step === 1 && !s.done && !s.timed;
+  if (s.step === 2) s.timed = true;
+  if (counting && !paused && !document.hidden) { s.seconds += passed; keep(); }
+  $("where").textContent = `${current().review_id}, ${finished()} of ${answers.length} scored`;
+  $("clock").textContent = counting ? `${time(s.seconds)}${paused ? ", paused" : ""}` : "Not timed";
+}
+setInterval(tick, 500); document.addEventListener("visibilitychange", tick);
+$("pause").onclick = () => { tick(); paused = !paused; $("pause").textContent = paused ? "Continue" : "Pause"; $("form").inert = paused; if (paused) $("player").pause(); tick(); };
+$("name").value = state.name;
+$("start").onclick = () => {
+  state.name = $("name").value.trim(); if (!state.name) { $("name").focus(); return; }
+  keep(); $("intro").hidden = true; for (const id of ["form", "watch", "pause", "save"]) $(id).hidden = false;
+  last = performance.now(); show();
+};
+$("save").onclick = () => {
+  const cell = (v) => `"${String(v).replaceAll('"', '""')}"`;
+  const rows = answers.filter((a) => state.scores[a.review_id]?.done).map((a) => { const s = score(a); return [a.review_id, state.name, s.claims.join(" "), s.facts.join(" "), s.misleading, s.abstained, s.seconds.toFixed(1), s.notes].map(cell).join(","); });
+  const url = URL.createObjectURL(new Blob([["review_id,reviewer,claims,facts,misleading,abstained,seconds,notes", ...rows].join("\r\n") + "\r\n"], { type: "text/csv" }));
+  h("a", { href: url, download: `review-${state.name.replace(/[^\w-]+/g, "_")}.csv` }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+</script>
+</html>

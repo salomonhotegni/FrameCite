@@ -2,7 +2,7 @@
 
 ## Current status
 
-Software fixtures are implemented. The real-video benchmark is **not yet measured**.
+Software fixtures and the blind review tools are implemented. The real-video benchmark is **not yet measured**.
 `evaluation/candidates.json` contains question candidates requiring video review, not gold
 answers. Do not describe those candidates or scripted tests as a completed held-out study.
 
@@ -29,25 +29,82 @@ checks review flags/counts and hashes annotations, source code and model configu
 Never edit held-out settings to improve a disappointing result. A changed system requires
 a new evaluation version and fresh test cases for unbiased claims.
 
-## Human rubric
+## Running
 
-Fill one review row for every system/question, including errors:
+1. Refine on the development questions. These runs need no freeze, only reviewed cases:
 
-- `answer_success`: 1 only if all required facts are correct and no material unsupported
-  statement changes the answer; absent cases score 1 only for a correct abstention. Otherwise 0.
-- `cited_claims`: number of factual claims carrying citations.
-- `supported_claims`: claims for which the cited original interval actually supports the
-  statement. Generated descriptions alone do not establish support. Watch each cited clip.
-- `required_facts` and `covered_facts`: total gold facts and correctly answered, cited facts.
-- `correct_abstention`: 1/0 for absent cases, blank otherwise.
-- `retrieval_hit_at_5`: 1 if the first search contains an acceptable gold interval in the
-  correct video; use temporal intersection-over-union ≥0.5, or document a reviewed equivalent.
-- `notes`: failure explanation, wrong evidence, missed transitions, unreadable writing,
-  transcript errors, timeout, provider error, or ambiguous annotation.
+   ```sh
+   framecite evaluate evaluation/cases.jsonl --split dev --output runtime/eval/dev-001
+   ```
 
-Count API errors as answer failures. Report their number separately. Report latency/cost
-for successful requests explicitly as such; use the persisted ledger for total billed or
-reserved run cost, including failures. Never silently discard failed questions.
+   To measure `FRAMECITE_REVISE_CLAIMS`, run once with it off and once with it on, restarting the
+   server in between. Compare answer quality, citation support and unnecessary abstentions. Keep it
+   only if support rises without more unnecessary abstentions.
+2. Settle the code and settings, then freeze.
+3. Run the held-out questions once:
+
+   ```sh
+   framecite evaluate evaluation/cases.jsonl --freeze evaluation/freeze.json --output runtime/eval/run-001
+   ```
+
+All three systems answer every question, so both commands make paid model calls. The runner refuses
+a server whose code differs from the working copy. It stops without recording an answer if the
+budget, quota or key fails; the same command then continues where it ended. Other API errors are
+recorded and count as failed answers.
+
+## Blind review
+
+A finished run contains:
+
+| File | For |
+|---|---|
+| `review.html` | Reviewers. Answers from all systems in random order, under numbers |
+| `key.json`, `outputs.jsonl` | The study owner only: they say which system wrote each answer |
+| `review.json`, `cases.json`, `run.json` | The report |
+
+Send reviewers only `review.html`. It plays the videos from the FrameCite server at the address used
+for the run, so open it on that computer, or with that address reachable. Links to YouTube are a
+fallback. Reviewers should not have worked on the system.
+
+Blinding is not perfect. The page shows cited moments without saying whether each is a quote or a
+frame, but only the agent can cite frames, so a visual claim with an exact moment and no quote is a
+hint. Say so when publishing results.
+
+For each answer the reviewer:
+
+1. **Checks the citations, timed.** Each claim is rated `exact` (supported at the moment or words
+   cited), `section` (supported only elsewhere in the cited section, or the claim cites no exact
+   moment) or `none`. Generated descriptions do not establish support: watch the clip. The reference
+   facts stay hidden, so the time reflects the citations alone. Pausing, or leaving the tab, stops
+   the clock.
+2. **Checks the content, not timed.** Marks each required fact as stated correctly or not, whether
+   an absent question was clearly declined, and whether anything wrong or unsupported changes what a
+   reader would conclude. Notes record the reason: wrong evidence, missed transition, unreadable
+   writing, transcript error or ambiguous annotation.
+
+The download is a CSV named after the reviewer, such as `review-1.csv`. Put all of them in the run
+folder. Reviewers may divide the answers; if two score the same one, the first file by name counts
+and the report gives their agreement and Cohen's kappa. Settle differences together and save the
+agreed rows as `review-final.csv`, which takes precedence and is left out of the agreement. Have at
+least a quarter of the answers scored twice.
+
+## Report
+
+`framecite report runtime/eval/run-001` writes `report.md`, by question type and system:
+
+- **Answer quality**: every required fact is correct and nothing misleading changes the answer; an
+  absent question is clearly declined.
+- **Citation support** and **precision**: claims the cited section supports, and, among claims that
+  cite an exact moment, those supported at that moment.
+- **Abstentions**: correct on absent questions, unnecessary on answerable ones.
+- **Verification time**: median per answer that makes claims.
+- **Cost**: mean per completed request, and the agent's extra cost for each additional correct
+  answer. For the total billed or reserved, including failures, use the persisted ledger.
+- **First search**: one of the first five results covers at least half of a gold interval in the
+  correct video. This is computed from the trace, not scored by reviewers.
+- Paired wins and losses of the agent, API errors, agreement and every failed answer.
+
+Never silently discard failed questions.
 
 Targets: ≥80% on the 32 answerable questions, ≥90% supported cited claims, and at least
 7/8 correct abstentions. Subgroup n=8 is descriptive and too small for broad claims.
