@@ -149,3 +149,28 @@ This finds problems. It is not a blind study and supports no quality claim.
 - Asking the agent to search again when it reported missing evidence was tried and removed. It ran
   three times, added about EUR 0.09 and improved no answer.
 - The passage on resizing a dynamic array was missed by all three systems.
+
+## Author's scores for the same answers (2026-12-27)
+
+The project's author then scored the first run's 15 answers, five questions with each system, in the
+reviewer page. All five questions are about one lecture, and three lectures were searched. The answers
+were made before the changes to cited frames.
+
+| System | Right | Claims supported by the cited section | Mean cost per answer |
+|---|---|---|---|
+| Speech only | 2 of 5 | 7 of 9 | EUR 0.0011 |
+| Speech and descriptions | 4 of 5 | 13 of 14 | EUR 0.0027 |
+| Thorough | 3 of 5 | 10 of 11 | EUR 0.0253 |
+
+- Thorough was never right where speech and descriptions was wrong. The reverse happened once.
+- Speech only missed the labels on the board; the other two read them.
+- Two of the claims scored as unsupported, one from speech only and one from Thorough, repeat what the
+  lecturer says without explaining it. Their answers are wrong either way.
+- A transcription error ("get ad and set ad" for `get_at` and `set_at`) became an "add" operation in
+  one answer.
+
+These scores do not independently confirm the ones above. The author's first pass marked every answer
+right. An AI assistant then named six answers whose scores did not match their text, and the second
+pass changed those six. Checking times are left out: most were under eight seconds, too short to play
+the cited clips. There were no questions that the lectures leave unanswered, so wrongly answering
+those was not tested. Use these results to find problems, not as a measure of accuracy.
