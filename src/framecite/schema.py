@@ -26,12 +26,21 @@ class Segment(Cue):
     frame_times: list[float] = Field(default_factory=list)
 
 
+class FrameChoice(StrictModel):
+    # Saying what can be seen comes first, so that the choice of a frame rests on its content.
+    visible: str = Field(
+        description="What this one frame shows that proves the claim: the words, drawing or object "
+        "that can be read or seen in it."
+    )
+    id: str = Field(description="The ID of that inspected frame, such as F3.")
+
+
 class Claim(StrictModel):
     # The quote precedes the claim so the model starts from the evidence. It is required in the
     # schema shown to the model, but leaving it out must not cost a paid repair.
     model_config = ConfigDict(
         json_schema_extra=lambda schema: schema.update(
-            required=["segment_ids", "quote", "frame_ids", "text"]
+            required=["segment_ids", "quote", "frame", "text"]
         )
     )
 
@@ -40,12 +49,12 @@ class Claim(StrictModel):
         default=None,
         description="The words spoken in a cited segment that support this claim: one continuous "
         "excerpt of 5 to 25 words copied exactly from its transcript, without ellipses. "
-        "Null only if the claim rests on frames alone.",
+        "Speech only: null for anything written or drawn on a board, slide or screen.",
     )
-    frame_ids: list[str] = Field(
-        default_factory=list,
-        description="IDs of the inspected frames that show this claim, such as F3: at most three, "
-        "each from the moment the claim describes. Empty if the claim rests on speech alone.",
+    frame: FrameChoice | None = Field(
+        default=None,
+        description="For a claim about something seen: the single inspected frame that shows it "
+        "best. Null if the claim rests on a quote.",
     )
     text: str = Field(
         min_length=1, max_length=2000, description="One claim, in your own words, without quoting."
@@ -63,7 +72,7 @@ class CitedClaim(StrictModel):
 
     text: str
     segment_ids: list[str]
-    # quote: words found in the transcript. frame: inspected frames the model pointed to.
+    # quote: words found in the transcript. frame: an inspected frame the model pointed to.
     # segment: only an interval is cited, so nothing shows exactly where the support is.
     evidence: Literal["quote", "frame", "segment"]
     quote: str | None = None

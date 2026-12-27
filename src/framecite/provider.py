@@ -1,17 +1,35 @@
 import base64
+import io
 import time
 from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
 
 from .schema import FrameCiteError
 
 
-def image_block(path):
+def image_block(path, label=None):
+    """An image for the model, with an optional label printed in a strip above the picture.
+
+    With several images in one message, a label that is only text beside them gets mixed up.
+    """
+    data = Path(path).read_bytes()
+    if label:
+        with Image.open(io.BytesIO(data)) as picture:
+            strip = max(24, picture.height // 16)
+            marked = Image.new("RGB", (picture.width, picture.height + strip))
+            marked.paste(picture, (0, strip))
+        font = ImageFont.load_default(strip * 0.8)
+        ImageDraw.Draw(marked).text((strip // 3, 0), label, fill="white", font=font)
+        output = io.BytesIO()
+        marked.save(output, "JPEG", quality=90)
+        data = output.getvalue()
     return {
         "type": "image",
         "source": {
             "type": "base64",
             "media_type": "image/jpeg",
-            "data": base64.b64encode(Path(path).read_bytes()).decode("ascii"),
+            "data": base64.b64encode(data).decode("ascii"),
         },
     }
 
