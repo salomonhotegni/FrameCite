@@ -1,5 +1,6 @@
 import { $, clock, h, icon } from "./lib.js";
 import { byId, state } from "./state.js";
+import { light } from "./glow.js";
 
 const player = $("player");
 let source = null; // Video whose media is loaded.
@@ -28,6 +29,8 @@ export function load(id) {
   $("unplayable").hidden = true;
   player.poster = `/videos/${id}/poster`;
   player.src = `/videos/${id}/media`;
+  light(id);
+  drawFilm(id);
 }
 
 // Moves within the loaded video. Formats the browser can't decode play as converted clips.
@@ -58,10 +61,19 @@ function checkPlayable() {
 player.addEventListener("error", checkPlayable);
 player.addEventListener("loadedmetadata", checkPlayable);
 
-/* Scrubber: chapters, progress and cited moments share one line. */
+/* Timeline: a filmstrip carrying chapters, progress and the numbered moments of the answer. */
+
+const FRAMES = 12; // In the server's filmstrip image.
+function drawFilm(id) {
+  $("film").replaceChildren(...Array.from({ length: FRAMES }, (_, i) => {
+    const img = h("img", { src: `/videos/${id}/filmstrip`, alt: "", onerror: () => img.remove() });
+    img.style.setProperty("--frame", i);
+    return h("span", {}, img);
+  }));
+}
 
 const percent = (time) => `${(100 * Math.min(time, duration())) / (duration() || 1)}%`;
-let played;
+let rest;
 export function drawScrubber() {
   const place = (className, start, end) => {
     const node = h("span", { className });
@@ -69,20 +81,37 @@ export function drawScrubber() {
     if (end !== undefined) node.style.width = `calc(${percent(end)} - ${percent(start)})`;
     return node;
   };
-  played = place("played", 0, 0);
+  rest = place("rest", 0);
   $("seek").max = duration();
-  $("lanes").replaceChildren(
-    place("track", 0, duration()), played,
+  const marks = state.marks.map((m, i) => ({ ...m, number: i + 1 })).filter((m) => m.video_id === state.current);
+  $("lanes").replaceChildren(rest,
     ...(state.overview?.chapters || []).slice(1).map((c) => place("cut", c.start)),
-    ...state.marks.filter((m) => m.video_id === state.current).map((m) => place("cited", m.start, m.end)));
+    ...marks.map((m) => place("cited", m.start, m.end)), ...pins(marks, place));
   tick();
 }
 
+// Numbers match the evidence cards. Moments too close to label apart share a pin.
+function pins(marks, place) {
+  const groups = [], room = (26 / ($("lanes").clientWidth || 700)) * duration();
+  for (const m of [...marks].sort((a, b) => a.start - b.start)) {
+    const last = groups.at(-1);
+    if (last && m.start - last[0].start < room) last.push(m);
+    else groups.push([m]);
+  }
+  return groups.map((group) => {
+    const pin = place("pin", group[0].start);
+    pin.textContent = group.map((m) => m.number).sort((a, b) => a - b).join(", ");
+    pin.addEventListener("click", () => seek(group[0].start, { segment: group[0].segment_id, play: true }));
+    return pin;
+  });
+}
+new ResizeObserver(() => { if (source) drawScrubber(); }).observe($("lanes"));
+
 const chapterAt = (time) => state.overview?.chapters.findLast((c) => c.start <= time);
 function tick() {
-  if (!played || !duration()) return;
+  if (!rest || !duration()) return;
   const time = now(), chapter = chapterAt(time);
-  played.style.width = percent(time);
+  rest.style.left = percent(time);
   if (document.activeElement !== $("seek") || !dragging) $("seek").value = time;
   $("seek").setAttribute("aria-valuetext", `${clock(time)} of ${clock(duration())}`);
   $("time").textContent = `${clock(time)} / ${clock(duration())}`;

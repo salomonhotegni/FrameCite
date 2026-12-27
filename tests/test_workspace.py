@@ -1,5 +1,6 @@
 """Behaviour added for the workspace: evidence checks, streaming, search and library control."""
 
+import io
 import json
 import re
 import shutil
@@ -11,10 +12,11 @@ from types import SimpleNamespace
 import pytest
 from conftest import ScriptedProvider, call
 from fastapi.testclient import TestClient
+from PIL import Image
 from pydantic import SecretStr
 
 from framecite import api, transcript
-from framecite.agent import Agent
+from framecite.agent import TOOLS, Agent
 from framecite.api import create_app
 from framecite.ingestion import Ingestor
 from framecite.media import subtitles
@@ -74,12 +76,46 @@ def make_client(settings, store, retriever):
 # Quotes
 
 
+def spoken(quote, cues=CUES, start=0, end=3):
+    found = transcript.find_quote(quote, cues, start, end)
+    return found and (found.text, found.start, found.end)
+
+
 def test_quote_matches_across_cues_but_never_paraphrases():
-    assert transcript.locate_quote("Elements, in CONTIGUOUS", CUES, 0, 3) == (0, 3)
-    assert transcript.locate_quote("in contiguous positions", CUES, 0, 3) == (1, 3)
-    assert transcript.locate_quote("array keeps elements", CUES, 0, 3) is None
-    assert transcript.locate_quote("contiguous positions", CUES, 0, 3) is None  # Too short.
-    assert transcript.locate_quote("in contiguous positions", CUES, 0, 1) is None  # Outside.
+    assert spoken("Elements, in CONTIGUOUS") == ("elements in contiguous", 0, 3)
+    assert spoken("in contiguous positions") == ("in contiguous positions.", 1, 3)
+    assert spoken("array keeps elements") is None
+    assert spoken("contiguous positions") is None  # Too short.
+    assert spoken("in contiguous positions", end=1) is None  # Outside.
+    assert spoken("...") is None
+
+
+LECTURE = [
+    Cue(start=52, end=54, text="How to interpret this pseudocode?"),
+    Cue(start=54, end=55, text="Well, line 1 declares, so to speak,"),
+    Cue(start=55, end=57, text="a variable called n"),
+    Cue(start=57, end=59, text="and initializes its value to zero."),
+    Cue(start=59, end=62, text="This just means that at version 1.5 we start"),
+]
+
+
+def test_altered_quote_is_replaced_by_the_spoken_sentence():
+    # Submitted by a real model: words skipped, then sentences joined with dots.
+    real = "Line 1 declares a variable called n and initializes its value to zero... line 2 loops"
+    sentence = (
+        "Well, line 1 declares, so to speak, a variable called n and initializes its value to zero."
+    )
+    assert spoken(real, LECTURE, 50, 80) == (sentence, 54, 59)
+    assert spoken("we set a variable called n to zero", LECTURE, 50, 80) is None  # Run too short.
+    # A decimal point does not end a sentence.
+    assert spoken("just means that at version 1.5 maybe", LECTURE, 50, 80)[0].endswith("we start")
+
+
+def test_long_quote_is_shortened_at_a_sentence():
+    cues = [Cue(start=i, end=i + 1, text=f"Point {i} takes six words here.") for i in range(20)]
+    text, start, end = spoken(" ".join(c.text for c in cues), cues, 0, 20)
+    assert len(text.split()) == 36 and text.endswith("words here.")
+    assert (start, end) == (0, 6)
 
 
 def test_verified_quote_is_pinned_and_invented_quote_removed(settings, store, retriever, indexed):
@@ -90,12 +126,22 @@ def test_verified_quote_is_pinned_and_invented_quote_removed(settings, store, re
         provider = ScriptedProvider(agent_steps(segment, quote=quote))
         return Agent(settings, store, retriever, provider).ask(request)
 
-    claim = ask("in contiguous positions").claims[0]
+    answer = ask("in contiguous positions")
+    claim, claim_calls = answer.claims[0], answer.usage["model_calls"]
     assert (claim.quote_segment_id, claim.quote_start, claim.quote_end) == (segment.id, 1, 3)
     invented = ask("arrays are always the fastest structure")
     assert invented.claims[0].quote is None and invented.claims[0].quote_start is None
     trace = (settings.data_dir / "traces" / f"{invented.trace_id}.jsonl").read_text()
     assert "quote_rejected" in trace
+    # An overlong quote is shortened by the app instead of paying the model to try again.
+    long = ask("in contiguous positions " + "and more " * 200)
+    assert long.usage["model_calls"] == claim_calls
+
+
+def test_model_is_asked_for_a_quote_before_each_claim():
+    schema = next(t for t in TOOLS if t["name"] == "submit_answer")["input_schema"]
+    claim = schema["$defs"]["Claim"]
+    assert list(claim["properties"]) == ["segment_ids", "quote", "text"] == claim["required"]
 
 
 # Search
@@ -267,6 +313,13 @@ def test_media_supports_seeking_and_poster(make_client, indexed):
     part = client.get(f"/videos/{vid}/media", headers={"Range": "bytes=0-99"})
     assert part.status_code == 206 and part.content == path.read_bytes()[:100]
     assert client.get(f"/videos/{vid}/poster").content[:2] == b"\xff\xd8"
+    strip = client.get(f"/videos/{vid}/filmstrip")
+    with Image.open(io.BytesIO(strip.content)) as picture:
+        assert picture.size == (12 * 160, 90)  # player.js expects 12 frames.
+        # The first and last frames come from different moments of the video.
+        first, last = picture.crop((0, 0, 160, 90)), picture.crop((11 * 160, 0, 12 * 160, 90))
+        assert first.tobytes() != last.tobytes()
+    assert client.get(f"/videos/{vid}/filmstrip").content == strip.content
     assert client.get("/videos/unknown/media").status_code == 404
 
 
@@ -297,7 +350,7 @@ def test_workspace_and_classic_interfaces_are_served(make_client):
     for script in web.glob("*.js"):
         references |= set(re.findall(r'from "\./([\w.-]+)"', script.read_text(encoding="utf-8")))
     references |= set(re.findall(r"url\(([\w.-]+)\)", (web / "style.css").read_text("utf-8")))
-    assert {"app.js", "player.js", "style.css", "atkinson-next.woff2"} <= references
+    assert {"app.js", "player.js", "style.css", "schibsted.woff2", "glow.js"} <= references
     for name in references:
         response = client.get(f"/assets/{name}")
         assert response.status_code == 200, name

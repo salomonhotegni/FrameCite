@@ -20,7 +20,7 @@ from .download import validate_url
 from .ingestion import Ingestor
 from .library import LibraryAccess, LibraryMiddleware, clear_library
 from .limits import BodyLimit, SameOriginWrites
-from .media import make_clip, poster
+from .media import filmstrip, make_clip, poster
 from .provider import make_provider
 from .retrieval import Retriever
 from .schema import AskRequest, AskResponse, FrameCiteError, LinkRequest, MomentRequest
@@ -204,6 +204,15 @@ def create_app(settings=None, store=None, retriever=None, provider=None, with_ui
         path, manifest = media_of(video_id)
         with clip_lock:
             dest = poster(path, manifest["duration"], path.parent / "poster.jpg")
+        return FileResponse(
+            dest, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"}
+        )
+
+    @app.get("/videos/{video_id}/filmstrip")
+    def timeline(video_id: str):
+        path, manifest = media_of(video_id)
+        with clip_lock:
+            dest = filmstrip(path, manifest["duration"], path.parent / "filmstrip.jpg")
         return FileResponse(
             dest, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"}
         )

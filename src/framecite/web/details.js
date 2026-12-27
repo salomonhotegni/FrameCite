@@ -2,6 +2,7 @@
 import { $, api, clock, guard, h, plural } from "./lib.js";
 import { BUSY, byId, go, hasKey, ready, state } from "./state.js";
 import * as player from "./player.js";
+import { lamp } from "./glow.js";
 import { renderLibrary, act, askDelete } from "./library.js";
 import { renderScope, suggestion, renderEmpty } from "./ask.js";
 
@@ -12,6 +13,7 @@ export function showEmpty() {
   state.current = loaded = null;
   state.marks = [];
   player.unload();
+  lamp();
   view(state.videos.length ? "progress" : "welcome");
   $("progress").replaceChildren(h("h1", {}, "Pick a video"), h("p", {}, "Choose one from your videos to watch it here."));
 }
@@ -217,7 +219,7 @@ function visualsPanel() {
       h("p", {}, described.length ? `${missing} of ${state.segments.length} sections have no description yet.` : "Only speech is searchable so far. Describe the visuals to also find slides, diagrams and actions."),
       h("button", { type: "button", className: "primary", disabled: !hasKey(), onclick: guard(() => act({ id }, "visuals")) }, "Describe what’s on screen"),
       h("small", {}, hasKey() ? "Sends sampled frames to your model provider and uses budget." : "Needs an API key.")),
-    ...described.map((s) => h("div", { className: "para" }, at(id, s.start, s.id), h("p", {}, s.visual))),
+    ...described.map((s) => h("div", { className: "para seen" }, at(id, s.start, s.id), h("p", {}, s.visual))),
   ];
 }
 
@@ -234,7 +236,7 @@ function searchPanel() {
   const { query, results } = found;
   if (!results.length) return [h("div", { className: "blank" }, `Nothing found for “${query}”.`)];
   const section = (items) => [...Map.groupBy(items, (r) => r.video_id)].map(([id, rows]) => h("section", { className: "found" }, h("h3", {}, rows[0].title),
-    rows.sort((a, b) => a.start - b.start).map((r) => h("div", { className: "para" }, at(id, r.start, r.segment_id), h("p", {}, highlight(r.text || r.visual, query))))));
+    rows.sort((a, b) => a.start - b.start).map((r) => h("div", { className: r.text ? "para" : "para seen" }, at(id, r.start, r.segment_id), h("p", {}, highlight(r.text || r.visual, query))))));
   const exact = results.filter((r) => r.matched_words), related = results.filter((r) => !r.matched_words);
   return [
     ...section(exact),

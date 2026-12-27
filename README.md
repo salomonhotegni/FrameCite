@@ -2,9 +2,9 @@
 
 [![CPU checks](https://github.com/salomonhotegni/FrameCite/actions/workflows/ci.yml/badge.svg)](https://github.com/salomonhotegni/FrameCite/actions/workflows/ci.yml)
 
-[![The FrameCite workspace: videos on the left, the player with cited moments marked above its transcript, and an answer whose evidence cards show the frame and the quoted words](assets/framecite_display.png)](assets/framecite_display.png)
+[![The FrameCite workspace in dark mode: a YouTube video playing above a filmstrip timeline with numbered pins, its transcript below, and an answer whose evidence cards match the pins](assets/framecite_display.png)](assets/framecite_display.png)
 
-*A generated sample lecture. The answer shown is scripted to illustrate the interface.*
+*A real answer about a YouTube video, written by GPT-4.1 mini. Video: [What's an algorithm?](https://www.youtube.com/watch?v=6hfOvs8pY1k) by David J. Malan, TED-Ed.*
 
 A video knowledge agent that searches spoken explanations and visual descriptions,
 inspects original frames, and returns claims with playable timestamp citations.
@@ -49,14 +49,15 @@ Supplied English SRT/VTT subtitles avoid speech-model download and transcription
 3. **Ask.** Questions are about the open video unless you choose others under **About**. You see
    each search and the frames it looked at as it happens, and can stop at any point. Every claim
    comes with its evidence: the frame, the time and, for speech, the exact words. Click it to play
-   that moment. The same moments are marked on the player and highlighted in the transcript.
+   that moment. Cards are numbered to match the pins on the player's filmstrip, and quoted words
+   are highlighted in the transcript.
    Follow-up questions keep the context, and conversations are saved under **History**.
 4. **Get chapters.** **Create chapters** writes a summary that covers the full video, using one
    model call (two if the first needs correcting). Chapters then divide the player's timeline.
 
 Shortcuts include `Space` to play, `N` and `P` to step through cited moments, and `A` to ask.
-The keyboard button in the top bar lists them all. The workspace also works on phones and in
-dark mode.
+The keyboard button in the top bar lists them all. The workspace takes its colours from the
+video you are watching, and works on phones and in dark mode.
 
 **No API key?** FrameCite still transcribes videos and searches what was said. Add a key later
 and choose **Describe what's on screen** to include visuals.
@@ -110,7 +111,8 @@ Images are sampled frames, not native video input. Fast motion, tiny board writi
 silent transitions and material between samples can be missed. Generated descriptions
 aid retrieval; they are not proof. Source citations validate provenance, not semantic truth.
 Quotes are checked word for word against the transcript and pinned to the time they were spoken;
-a quote that does not match is removed. The transcript itself can contain recognition errors.
+an altered quote is replaced by the sentence
+that was really said, or removed if too little of it matches. The transcript itself can contain recognition errors.
 
 ## Interfaces
 
@@ -124,7 +126,7 @@ a quote that does not match is removed. The transcript itself can contain recogn
 | `POST /videos/{id}/cancel` | Stop processing before the next paid call |
 | `POST /videos/{id}/retry` | Resume a failed ingestion using completed captions |
 | `POST /videos/{id}/visuals` | Add visual descriptions to a speech-only video |
-| `GET /videos/{id}/media`, `/poster`, `/segments` | Seekable original, still image, indexed windows |
+| `GET /videos/{id}/media`, `/poster`, `/filmstrip`, `/segments` | Seekable original, still image, timeline frames, indexed windows |
 | `GET /videos/{id}/transcript?format=` | Transcript as `json`, `txt`, `srt` or `vtt` |
 | `GET`, `POST /videos/{id}/overview` | Read or generate the summary and chapters |
 | `POST /search` | Find moments with `query` and optional `video_ids`; no paid calls |
@@ -216,7 +218,7 @@ provider responses; those are software checks, not a model benchmark.
 
 ## License and attribution
 
-Original code: MIT. The bundled Atkinson Hyperlegible Next and Mono fonts are under the
+Original code: MIT. The bundled Schibsted Grotesk and Newsreader fonts are under the
 [SIL Open Font License 1.1](src/framecite/web/FONT-LICENSES.txt). Source video licensing is separate. The suggested MIT OCW corpus
 uses CC BY-NC-SA 4.0, subject to source-specific notices. Retain attribution and applicable
 terms for media, subtitles and derivatives; do not relicense them under MIT.

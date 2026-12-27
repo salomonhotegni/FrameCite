@@ -27,13 +27,21 @@ class Segment(Cue):
 
 
 class Claim(StrictModel):
-    text: str = Field(min_length=1, max_length=2000)
+    # The quote precedes the claim so the model starts from the evidence. It is required in the
+    # schema shown to the model, but leaving it out must not cost a paid repair.
+    model_config = ConfigDict(
+        json_schema_extra=lambda schema: schema.update(required=["segment_ids", "quote", "text"])
+    )
+
     segment_ids: list[str] = Field(min_length=1, max_length=5)
     quote: str | None = Field(
         default=None,
-        max_length=600,
-        description="Short verbatim transcript excerpt from a cited segment that supports the "
-        "claim. Omit it for claims based on frames.",
+        description="The words spoken in a cited segment that support this claim: one continuous "
+        "excerpt of 5 to 25 words copied exactly from its transcript, without ellipses. "
+        "Null only if the claim rests on frames alone.",
+    )
+    text: str = Field(
+        min_length=1, max_length=2000, description="One claim, in your own words, without quoting."
     )
 
 

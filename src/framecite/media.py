@@ -196,6 +196,37 @@ def poster(path, duration, dest):
     return dest
 
 
+def filmstrip(path, duration, dest, count=12):
+    """One wide image of evenly spaced frames, used as the player's timeline."""
+    import av
+    from PIL import Image, ImageOps
+
+    if dest.exists():
+        return dest
+    strip = Image.new("RGB", (160 * count, 90))
+    picture = None
+    with av.open(str(path), options={"protocol_whitelist": "file"}) as container:
+        stream = container.streams.video[0]
+        origin = float((stream.start_time or 0) * stream.time_base)
+        # Long videos use the nearest keyframe, which avoids decoding everything between them.
+        nearest = duration > 180
+        if nearest:
+            stream.codec_context.skip_frame = "NONKEY"
+        for i in range(count):
+            target = duration * (i + 0.5) / count
+            container.seek(int((target + origin) / stream.time_base), stream=stream, backward=True)
+            for frame in container.decode(stream):
+                picture = frame
+                if nearest or (frame.time or 0) - origin >= target:
+                    break
+            if picture is not None:
+                strip.paste(ImageOps.fit(picture.to_image(), (160, 90)), (160 * i, 0))
+    if picture is None:
+        raise FrameCiteError("no_frames", "No decodable frames in this video", 422)
+    _save_whole(strip, dest)
+    return dest
+
+
 def make_clip(path, start, end, dest, settings):
     if not 0 <= start < end or end - start > 30.01:
         raise FrameCiteError("invalid_interval", "Invalid evidence interval")

@@ -42,7 +42,7 @@ export const suggestion = (text) => h("button", { type: "button", onclick: () =>
 export function renderEmpty() {
   if (thread.length || showingHistory) return;
   const own = state.overview?.questions?.length ? state.overview.questions : ["What are the key takeaways?", "What is shown in the main diagram?", "What examples are given?"];
-  $("thread").replaceChildren(h("p", { className: "verdict" }, "Every claim comes with the moment that backs it up, so you can check it yourself."),
+  $("thread").replaceChildren(h("div", { className: "intro" }, h("h3", {}, "What do you want to know?"), h("p", {}, "Every claim comes with the moment that backs it up, so you can check it yourself.")),
     ready().length ? h("div", { className: "suggest" }, own.map(suggestion)) : "");
 }
 
@@ -92,10 +92,11 @@ function renderAnswer(turn) {
   const several = turn.video_ids.length > 1;
   const verdict = { supported: plural(answer.sources.length, "section") + " cited", partial: "Partial answer", insufficient_evidence: "Not enough evidence in the video" }[answer.status];
   const frames = answer.sources.filter((s) => s.frame_urls.length);
+  let number = 0; // Matches the pins on the timeline.
   return h("div", {},
     h("p", { className: `verdict ${answer.status}` }, verdict),
     answer.claims.map((claim) => h("div", { className: "claim" }, h("p", {}, claim.text),
-      h("div", { className: "proofs" }, claim.segment_ids.map((id) => proof(turn, claim, sources.get(id), several))))),
+      h("div", { className: "proofs" }, claim.segment_ids.map((id) => proof(turn, claim, sources.get(id), several, ++number))))),
     answer.limitations && h("p", { className: "limits" }, answer.limitations),
     frames.length > 0 && h("details", { className: "more" }, h("summary", {}, `All ${frames.reduce((n, s) => n + s.frame_urls.length, 0)} frames examined`),
       frames.map((s) => h("div", { className: "strip" }, s.frame_urls.map((src, i) => h("button", {
@@ -107,7 +108,7 @@ function renderAnswer(turn) {
 }
 
 // A piece of evidence: the frame nearest the cited moment and, if spoken, the words themselves.
-function proof(turn, claim, source, several) {
+function proof(turn, claim, source, several, number) {
   const time = moment(claim, source), quoted = claim.quote_segment_id === source.segment_id;
   const nearest = source.frame_times.reduce((best, t, i, all) => (Math.abs(t - time) < Math.abs(all[best] - time) ? i : best), 0);
   const stamp = h("span", { className: "time" }, clock(time));
@@ -117,8 +118,10 @@ function proof(turn, claim, source, several) {
     setMarks(marksOf(turn.answer));
     jump(source.video_id, time, source.segment_id);
   } },
-  source.frame_urls.length ? h("span", { className: "thumb" }, h("img", { src: source.frame_urls[nearest], alt: "", loading: "lazy" }), stamp) : stamp,
-  h("span", {}, quoted ? h("q", {}, claim.quote) : `Shown or said between ${clock(source.start)} and ${clock(source.end)}`, several && h("small", {}, source.title)));
+  source.frame_urls.length > 0 && h("span", { className: "thumb" }, h("img", { src: source.frame_urls[nearest], alt: "", loading: "lazy" }), stamp),
+  h("span", { className: "words" }, h("b", { className: "number", "aria-hidden": "true" }, number),
+    quoted ? h("q", {}, claim.quote) : h("span", {}, `Shown or said between ${clock(source.start)} and ${clock(source.end)}`),
+    !source.frame_urls.length && stamp, several && h("small", {}, source.title)));
   return button;
 }
 
