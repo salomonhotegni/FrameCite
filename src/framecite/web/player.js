@@ -86,7 +86,7 @@ export function drawScrubber() {
   const marks = state.marks.map((m, i) => ({ ...m, number: i + 1 })).filter((m) => m.video_id === state.current);
   $("lanes").replaceChildren(rest,
     ...(state.overview?.chapters || []).slice(1).map((c) => place("cut", c.start)),
-    ...marks.map((m) => place("cited", m.start, m.end)), ...pins(marks, place));
+    ...marks.map((m) => place(`cited${m.loose ? " loose" : ""}`, m.start, m.end)), ...pins(marks, place));
   tick();
 }
 
@@ -99,7 +99,7 @@ function pins(marks, place) {
     else groups.push([m]);
   }
   return groups.map((group) => {
-    const pin = place("pin", group[0].start);
+    const pin = place(`pin${group.every((m) => m.loose) ? " loose" : ""}`, group[0].start);
     pin.textContent = group.map((m) => m.number).sort((a, b) => a - b).join(", ");
     pin.addEventListener("click", () => seek(group[0].start, { segment: group[0].segment_id, play: true }));
     return pin;
@@ -133,7 +133,7 @@ $("scrub").addEventListener("pointermove", (e) => {
   const slack = duration() / box.width * 4;
   const mark = state.marks.find((m) => m.video_id === state.current && time >= m.start - slack && time <= m.end + slack);
   const chapter = chapterAt(time), peek = $("peek");
-  peek.replaceChildren(h("span", { className: "time" }, clock(time)), " ", mark ? h("mark", {}, mark.text.length > 90 ? `${mark.text.slice(0, 90)}…` : mark.text) : chapter?.title || "");
+  peek.replaceChildren(h("span", { className: "time" }, clock(time)), " ", mark ? h(mark.quoted ? "mark" : "span", {}, mark.text.length > 90 ? `${mark.text.slice(0, 90)}…` : mark.text) : chapter?.title || "");
   peek.hidden = false;
   const half = peek.offsetWidth / 2;
   peek.style.left = `${Math.min(Math.max(half, e.clientX - box.left), box.width - half)}px`;

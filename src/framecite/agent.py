@@ -11,6 +11,7 @@ from .schema import (
     Answer,
     AskResponse,
     CitedClaim,
+    CitedFrame,
     FrameCiteError,
     InspectArgs,
     SearchArgs,
@@ -33,11 +34,23 @@ them into quote: one continuous excerpt of 5 to 25 words, exactly as written, wi
 corrections or joined sentences. Then write the claim it supports. Prefer several specific claims,
 each with its own quote, over one broad claim. Quotes are checked word for word against the
 transcript. Set quote to null only when a claim rests on frames alone.
+Every inspected frame has an ID and a time. When a claim describes something seen, list in frame_ids
+the frames that show it. Pictures change within a segment: choose the frames where the claim is
+visibly true, not the first ones.
 Two searches, three inspections, eight model calls total. Do not claim you watched full videos.
 For a whole-video summary, prioritize evidence spread across the timeline. If inspected
 intervals do not cover the full video, return a partial summary and explain the coverage gap.
 When no more evidence tools are available, finish using the evidence already obtained.
 """
+
+
+REVISE = {
+    "instruction": "The claims listed have neither a quote found in the transcript nor a valid frame "
+    "ID. Submit the whole answer once more. For each listed claim: copy the exact words that support "
+    "it, or give the IDs of frames that show it, or narrow it to what the evidence does establish. "
+    "Remove it only if nothing you inspected supports it. Keep every other claim as it is. If "
+    "supported claims remain, do not return insufficient_evidence."
+}
 
 
 def tool(name, description, model):
@@ -74,8 +87,10 @@ class Agent:
             if self.store.video(vid)["state"] != "ready":
                 raise FrameCiteError("not_ready", "All selected videos must finish indexing", 409)
         evidence, available = {}, set()
-        counters = {"search": 0, "inspect": 0, "repair": 0}
-        result = None
+        frames = {}  # Frame ID shown to the model: (segment ID, position in that segment).
+        cues = {}
+        counters = {"search": 0, "inspect": 0, "repair": 0, "revise": 0}
+        result = draft = None  # An answer with its checked claims.
 
         def check():
             if time.monotonic() >= deadline:
@@ -143,9 +158,11 @@ class Agent:
                     ),
                 }
             ]
-            for frame in sampled:
+            for i, frame in enumerate(sampled):
+                frame_id = f"F{len(frames) + 1}"
+                frames[frame_id] = (sid, i)
                 blocks += [
-                    {"type": "text", "text": f"Frame timestamp: {frame['time']:.3f}s"},
+                    {"type": "text", "text": f"Frame {frame_id}, at {frame['time']:.3f}s"},
                     image_block(frame["path"]),
                 ]
             return blocks
@@ -177,7 +194,7 @@ class Agent:
             )
 
         def turn(state):
-            nonlocal result
+            nonlocal result, draft
             check()
             if trace.calls >= 8:
                 raise FrameCiteError(
@@ -185,7 +202,11 @@ class Agent:
                 )
             baseline = request.variant != "agent"
             final_only = (
-                baseline or trace.calls >= 6 or counters["repair"] > 0 or counters["inspect"] >= 3
+                baseline
+                or trace.calls >= 6
+                or counters["repair"] > 0
+                or counters["revise"] > 0
+                or counters["inspect"] >= 3
             )
             active_tools = (
                 [TOOLS[-1]]
@@ -198,7 +219,8 @@ class Agent:
                 else (
                     SYSTEM
                     + "\nBaseline run: answer from supplied retrieved DATA without inspection tools. "
-                    "Descriptions are unverified. Cite only supplied IDs."
+                    "Descriptions are unverified. Cite only supplied IDs. "
+                    "No frames are supplied, so leave frame_ids empty."
                 )
             )
             if not baseline:
@@ -252,12 +274,39 @@ class Agent:
                                 "Citations include intervals that were not inspected: "
                                 + ", ".join(sorted(cited - evidence.keys()))
                             )
-                        result = answer
+                        checked = [
+                            self.check_claim(claim, evidence, frames, cues, trace)
+                            for claim in answer.claims
+                        ]
+                        weak = [c.text for c in checked if c.evidence == "segment"]
+                        # Never risks the answer in hand: it is kept if the revision fails.
+                        if (
+                            weak
+                            and self.settings.revise_claims
+                            and not baseline
+                            and not counters["revise"]
+                            and not counters["repair"]
+                            and trace.calls < 7
+                            and deadline - time.monotonic() > 30
+                        ):
+                            counters["revise"] += 1
+                            draft = answer, checked
+                            trace.write(
+                                "revision_requested",
+                                weak=weak,
+                                draft=[c.model_dump() for c in checked],
+                                status=answer.status,
+                            )
+                            content = json.dumps({"claims_without_exact_evidence": weak} | REVISE)
+                        else:
+                            result = answer, checked
+                            content = "Accepted"
                         returns.append(
                             {
                                 "type": "tool_result",
                                 "tool_use_id": call["id"],
-                                "content": "Accepted",
+                                "is_error": result is None,
+                                "content": content,
                             }
                         )
                     elif final_only:
@@ -329,12 +378,19 @@ class Agent:
             "reason_and_act", lambda s: END if s["done"] else "reason_and_act"
         )
         try:
-            builder.compile().invoke({"messages": messages, "done": False}, {"recursion_limit": 10})
-            check()
-            cues = {}
-            claims = [self.verify_quote(claim, evidence, cues, trace) for claim in result.claims]
+            try:
+                builder.compile().invoke(
+                    {"messages": messages, "done": False}, {"recursion_limit": 10}
+                )
+                check()
+            except FrameCiteError as exc:
+                if draft is None or exc.code == "cancelled":
+                    raise
+                trace.write("revision_failed", code=exc.code)
+                result = result or draft
+            answer, claims = result
             sources = []
-            for sid in sorted({sid for c in result.claims for sid in c.segment_ids}):
+            for sid in sorted({sid for c in claims for sid in c.segment_ids}):
                 segment, sampled = evidence[sid]
                 video = self.store.video(segment.video_id)
                 if not 0 <= segment.start < segment.end <= video["duration"] + 0.01:
@@ -352,7 +408,7 @@ class Agent:
                     )
                 )
             response = AskResponse(
-                **result.model_dump(exclude={"claims"}),
+                **answer.model_dump(exclude={"claims"}),
                 claims=claims,
                 sources=sources,
                 trace_id=trace.id,
@@ -366,10 +422,34 @@ class Agent:
             trace.write("error", code=exc.code, counters=counters)
             raise
 
+    def check_claim(self, claim, evidence, frames, cues, trace):
+        """Keep only evidence that exists, and label the claim with the best of what is left."""
+        segment_ids = list(claim.segment_ids)
+        cited = []
+        for frame_id in dict.fromkeys(f.strip().upper() for f in claim.frame_ids):
+            sid, index = frames.get(frame_id, (None, None))
+            if sid is None:
+                trace.write("frame_rejected", frame_id=frame_id, received=len(frames))
+                continue
+            if sid not in segment_ids:
+                segment_ids.append(sid)  # The model saw this frame, so its segment is evidence too.
+            time_shown = evidence[sid][1][index]["time"]
+            cited.append(CitedFrame(segment_id=sid, index=index, time=time_shown))
+            if len(cited) == 3:
+                break
+        spoken = self.verify_quote(claim, evidence, cues, trace)
+        return CitedClaim(
+            text=claim.text,
+            segment_ids=segment_ids,
+            evidence="quote" if spoken else "frame" if cited else "segment",
+            frames=cited,
+            **spoken,
+        )
+
     def verify_quote(self, claim, evidence, cues, trace):
-        """Pin a quote to its time using the spoken words, or remove it if they were never said."""
+        """Pin a quote to its time using the spoken words, or drop it if they were never said."""
         if not claim.quote:
-            return CitedClaim(text=claim.text, segment_ids=claim.segment_ids)
+            return {}
         best, source = None, None
         for sid in claim.segment_ids:
             segment = evidence[sid][0]
@@ -381,14 +461,12 @@ class Agent:
                 best, source = found, sid
         if best is None:
             trace.write("quote_rejected", quote=claim.quote, segment_ids=claim.segment_ids)
-            return CitedClaim(text=claim.text, segment_ids=claim.segment_ids)
+            return {}
         if not best.exact:
             trace.write("quote_corrected", quote=claim.quote, spoken=best.text)
-        return CitedClaim(
-            text=claim.text,
-            segment_ids=claim.segment_ids,
-            quote=best.text,
-            quote_segment_id=source,
-            quote_start=best.start,
-            quote_end=best.end,
-        )
+        return {
+            "quote": best.text,
+            "quote_segment_id": source,
+            "quote_start": best.start,
+            "quote_end": best.end,
+        }

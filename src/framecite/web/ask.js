@@ -69,6 +69,7 @@ function renderSteps(turn, live) {
     thinking: "Deciding where to look",
     writing: "Writing the answer",
     repairing: "Correcting citations that didn’t check out",
+    revising: "Looking for exact evidence for every claim",
     searched: `Searched for “${s.query}”`,
     inspected: `Looked at ${clock(s.start)} to ${clock(s.end)}${turn.video_ids.length > 1 ? ` in ${s.title}` : ""}`,
   })[s.stage];
@@ -84,19 +85,38 @@ function renderProblem(turn) {
   } }, "Try again"));
 }
 
-const moment = (claim, source) => (claim.quote_segment_id === source.segment_id ? claim.quote_start : source.start);
+// Every piece of evidence in an answer, numbered once for its card, its pin and copied text.
+// quote: words found in the transcript. frame: a frame the model pointed to. section: only an
+// interval was cited, so nothing shows exactly where the support is.
+function evidence(answer) {
+  const sources = new Map(answer.sources.map((s) => [s.segment_id, s]));
+  let number = 0;
+  return answer.claims.map((claim) => {
+    const items = claim.segment_ids.flatMap((id) => {
+      const source = sources.get(id), found = [];
+      if (claim.quote_segment_id === id) {
+        const distance = (t) => Math.abs(t - claim.quote_start);
+        const frame = source.frame_times.reduce((best, t, i, all) => (distance(t) < distance(all[best]) ? i : best), 0);
+        found.push({ kind: "quote", start: claim.quote_start, end: claim.quote_end, frame });
+      }
+      for (const f of claim.frames || []) if (f.segment_id === id) found.push({ kind: "frame", start: f.time, end: f.time, frame: f.index });
+      if (!found.length) found.push({ kind: "section", start: source.start, end: source.end });
+      return found.map((item) => ({ ...item, source, claim, number: ++number }));
+    });
+    const exact = items.some((item) => item.kind !== "section");
+    return items.map((item, i) => ({ ...item, loose: !exact, last: items[i + 1]?.source !== item.source }));
+  });
+}
 
 function renderAnswer(turn) {
-  const { answer } = turn;
-  const sources = new Map(answer.sources.map((s) => [s.segment_id, s]));
-  const several = turn.video_ids.length > 1;
+  const { answer } = turn, proofs = evidence(answer);
+  const several = turn.video_ids.length > 1, loose = proofs.filter((items) => items[0].loose).length;
   const verdict = { supported: plural(answer.sources.length, "section") + " cited", partial: "Partial answer", insufficient_evidence: "Not enough evidence in the video" }[answer.status];
   const frames = answer.sources.filter((s) => s.frame_urls.length);
-  let number = 0; // Matches the pins on the timeline.
   return h("div", {},
-    h("p", { className: `verdict ${answer.status}` }, verdict),
-    answer.claims.map((claim) => h("div", { className: "claim" }, h("p", {}, claim.text),
-      h("div", { className: "proofs" }, claim.segment_ids.map((id) => proof(turn, claim, sources.get(id), several, ++number))))),
+    h("p", { className: `verdict ${answer.status}` }, verdict, loose > 0 && `, ${plural(loose, "claim")} without exact evidence`),
+    answer.claims.map((claim, i) => h("div", { className: "claim" }, h("p", {}, claim.text),
+      h("div", { className: "proofs" }, proofs[i].flatMap((item) => proof(turn, item, several))))),
     answer.limitations && h("p", { className: "limits" }, answer.limitations),
     frames.length > 0 && h("details", { className: "more" }, h("summary", {}, `All ${frames.reduce((n, s) => n + s.frame_urls.length, 0)} frames examined`),
       frames.map((s) => h("div", { className: "strip" }, s.frame_urls.map((src, i) => h("button", {
@@ -107,31 +127,31 @@ function renderAnswer(turn) {
       h("button", { type: "button", className: "link", onclick: guard(() => copy(turn)) }, "Copy with citations")));
 }
 
-// A piece of evidence: the frame nearest the cited moment and, if spoken, the words themselves.
-function proof(turn, claim, source, several, number) {
-  const time = moment(claim, source), quoted = claim.quote_segment_id === source.segment_id;
-  const nearest = source.frame_times.reduce((best, t, i, all) => (Math.abs(t - time) < Math.abs(all[best] - time) ? i : best), 0);
-  const stamp = h("span", { className: "time" }, clock(time));
-  const button = h("button", { type: "button", className: "proof", "aria-label": `Play ${several ? `${source.title} ` : ""}from ${clock(time)}${quoted ? `: ${claim.quote}` : ""}`, onclick: () => {
+// A card shows the words or the frame that was cited. Without either, it says so and shows no
+// picture, since any frame picked for it would suggest support nobody checked.
+function proof(turn, { kind, source, claim, number, start, end, frame, loose, last }, several) {
+  const section = `${clock(source.start)} to ${clock(source.end)}`, picture = kind !== "section" && source.frame_urls[frame];
+  const said = {
+    quote: () => h("q", {}, claim.quote),
+    frame: () => h("span", {}, `Shown at ${clock(start)}`),
+    section: () => h("span", {}, loose ? `No exact quote or frame. Check ${section} yourself` : `Also cites ${section}`),
+  }[kind]();
+  const button = h("button", { type: "button", className: `proof ${kind}${loose ? " loose" : ""}`, "aria-label": `Play ${several ? `${source.title} ` : ""}from ${clock(start)}: ${said.textContent}`, onclick: () => {
     for (const other of $("thread").querySelectorAll(".proof[aria-current]")) other.removeAttribute("aria-current");
     button.setAttribute("aria-current", "true");
     setMarks(marksOf(turn.answer));
-    jump(source.video_id, time, source.segment_id);
+    jump(source.video_id, start, source.segment_id);
   } },
-  source.frame_urls.length > 0 && h("span", { className: "thumb" }, h("img", { src: source.frame_urls[nearest], alt: "", loading: "lazy" }), stamp),
-  h("span", { className: "words" }, h("b", { className: "number", "aria-hidden": "true" }, number),
-    quoted ? h("q", {}, claim.quote) : h("span", {}, `Shown or said between ${clock(source.start)} and ${clock(source.end)}`),
-    !source.frame_urls.length && stamp, several && h("small", {}, source.title)));
-  return button;
+  picture && h("span", { className: "thumb" }, h("img", { src: picture, alt: "", loading: "lazy" }), h("span", { className: "time" }, clock(start))),
+  h("span", { className: "words" }, h("b", { className: "number", "aria-hidden": "true" }, number), said,
+    kind === "quote" && !picture && h("span", { className: "time" }, clock(start)), several && h("small", {}, source.title)));
+  if (kind !== "frame" || !last) return button;
+  return [button, h("button", { type: "button", className: "link context", onclick: () => jump(source.video_id, source.start, source.segment_id) }, `Play the whole section, ${section}`)];
 }
 
-function marksOf(answer) {
-  const sources = new Map(answer.sources.map((s) => [s.segment_id, s]));
-  return answer.claims.flatMap((claim) => claim.segment_ids.map((id) => {
-    const s = sources.get(id), quoted = claim.quote_segment_id === id;
-    return { video_id: s.video_id, segment_id: id, start: quoted ? claim.quote_start : s.start, end: quoted ? claim.quote_end : s.end, text: quoted ? claim.quote : claim.text, quoted };
-  }));
-}
+const marksOf = (answer) => evidence(answer).flat().map(({ source, claim, kind, start, end, loose }) => ({
+  video_id: source.video_id, segment_id: source.segment_id, start, end, loose, quoted: kind === "quote", text: kind === "quote" ? claim.quote : claim.text,
+}));
 
 async function ask(question, video_ids, variant) {
   const previous = thread.findLast((t) => t.answer);
@@ -231,17 +251,18 @@ $("history").addEventListener("click", guard(async () => {
 async function copy({ question, answer }) {
   const urls = new Map();
   for (const id of new Set(answer.sources.map((s) => s.video_id))) urls.set(id, (await api(`/videos/${id}`)).url);
-  const sources = new Map(answer.sources.map((s) => [s.segment_id, s]));
-  const cite = (claim, id) => {
-    const s = sources.get(id), t = Math.floor(moment(claim, s)), url = urls.get(s.video_id);
-    const label = `${s.title}, ${clock(t)}`.replace(/[[\]]/g, "");
+  const cite = ({ source, kind, start, end }) => {
+    const t = Math.floor(start), url = urls.get(source.video_id);
+    const label = `${source.title}, ${clock(t)}${kind === "section" ? ` to ${clock(end)}` : ""}`.replace(/[[\]]/g, "");
     if (!url || !/^https:\/\/((www\.|m\.)?youtube\.com|youtu\.be)\//.test(url)) return `(${label})`;
     const link = new URL(url);
     link.searchParams.set("t", `${t}s`);
     return `([${label}](${link}))`;
   };
-  const lines = [`**${question}**`, "", ...answer.claims.map((c) =>
-    `- ${c.text} ${c.segment_ids.map((id) => cite(c, id)).join(" ")}${c.quote ? `\n  > “${c.quote}”` : ""}`)];
+  const lines = [`**${question}**`, "", ...evidence(answer).map((items) => {
+    const { claim, loose } = items[0];
+    return `- ${claim.text} ${items.map(cite).join(" ")}${loose ? " _(no exact quote or frame)_" : ""}${claim.quote ? `\n  > “${claim.quote}”` : ""}`;
+  })];
   if (answer.limitations) lines.push("", `_${answer.limitations}_`);
   await navigator.clipboard.writeText(lines.join("\n"));
   toast("Copied as Markdown");

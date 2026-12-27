@@ -30,7 +30,9 @@ class Claim(StrictModel):
     # The quote precedes the claim so the model starts from the evidence. It is required in the
     # schema shown to the model, but leaving it out must not cost a paid repair.
     model_config = ConfigDict(
-        json_schema_extra=lambda schema: schema.update(required=["segment_ids", "quote", "text"])
+        json_schema_extra=lambda schema: schema.update(
+            required=["segment_ids", "quote", "frame_ids", "text"]
+        )
     )
 
     segment_ids: list[str] = Field(min_length=1, max_length=5)
@@ -40,17 +42,35 @@ class Claim(StrictModel):
         "excerpt of 5 to 25 words copied exactly from its transcript, without ellipses. "
         "Null only if the claim rests on frames alone.",
     )
+    frame_ids: list[str] = Field(
+        default_factory=list,
+        description="IDs of the inspected frames that show this claim, such as F3: at most three, "
+        "each from the moment the claim describes. Empty if the claim rests on speech alone.",
+    )
     text: str = Field(
         min_length=1, max_length=2000, description="One claim, in your own words, without quoting."
     )
 
 
-class CitedClaim(Claim):
-    """A claim after application checks: a quote survives only if found in the transcript."""
+class CitedFrame(StrictModel):
+    segment_id: str
+    index: int  # Position among the frames inspected in that segment.
+    time: float
 
+
+class CitedClaim(StrictModel):
+    """A claim after application checks, labelled with the best evidence that survived them."""
+
+    text: str
+    segment_ids: list[str]
+    # quote: words found in the transcript. frame: inspected frames the model pointed to.
+    # segment: only an interval is cited, so nothing shows exactly where the support is.
+    evidence: Literal["quote", "frame", "segment"]
+    quote: str | None = None
     quote_segment_id: str | None = None
     quote_start: float | None = None
     quote_end: float | None = None
+    frames: list[CitedFrame] = Field(default_factory=list)
 
 
 class Answer(StrictModel):

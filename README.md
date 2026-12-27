@@ -48,9 +48,10 @@ Supplied English SRT/VTT subtitles avoid speech-model download and transcription
    locally, needs no API key and costs nothing.
 3. **Ask.** Questions are about the open video unless you choose others under **About**. You see
    each search and the frames it looked at as it happens, and can stop at any point. Every claim
-   comes with its evidence: the frame, the time and, for speech, the exact words. Click it to play
-   that moment. Cards are numbered to match the pins on the player's filmstrip, and quoted words
-   are highlighted in the transcript.
+   comes with its evidence: the exact words that were said, or the frame that shows it. Click it to
+   play that moment. Cards are numbered to match the pins on the player's filmstrip, and quoted
+   words are highlighted in the transcript. A dashed card means that the claim has neither: only a
+   section of the video is cited, so check that one yourself.
    Follow-up questions keep the context, and conversations are saved under **History**.
 4. **Get chapters.** **Create chapters** writes a summary that covers the full video, using one
    model call (two if the first needs correcting). Chapters then divide the player's timeline.
@@ -113,6 +114,8 @@ aid retrieval; they are not proof. Source citations validate provenance, not sem
 Quotes are checked word for word against the transcript and pinned to the time they were spoken;
 an altered quote is replaced by the sentence
 that was really said, or removed if too little of it matches. The transcript itself can contain recognition errors.
+Cited frames must be among those the model received; that shows where it looked, not that it read
+the picture correctly. Only Thorough answers can cite frames.
 
 ## Interfaces
 
@@ -206,11 +209,12 @@ pytest -q
 ruff check src tests
 framecite freeze evaluation/cases.jsonl --output evaluation/freeze.json
 framecite evaluate evaluation/cases.jsonl --freeze evaluation/freeze.json --output runtime/eval/run-001
-# Fill the resulting review.csv using the rubric, then:
+# Reviewers open review.html, which does not say which system answered, and return a CSV. Then:
 framecite report runtime/eval/run-001
 ```
 
-The repository includes candidate questions, not fabricated gold annotations. Freezing
+The report compares answer quality, citation support, abstentions, verification time and cost by
+question type. The repository includes candidate questions, not fabricated gold annotations. Freezing
 requires 20 development and 40 held-out cases with human-verified facts and timestamps.
 No answer-quality score is claimed until that review and the paid evaluation run occur.
 The CPU suite exercises real video decoding, indexing and playable clips with scripted

@@ -60,6 +60,19 @@ interval and attaches the cue time. The text shown always comes from the transcr
 if at least six consecutive words match, they are widened to their sentence (`quote_corrected` in
 the trace), and otherwise the quote is removed (`quote_rejected`). The model must fill in the quote
 before it writes each claim, so claims start from the evidence.
+
+Every inspected frame reaches the model with an ID (`F1`, `F2`, …) and its time. A claim may cite up
+to three. IDs the model never received are dropped (`frame_rejected`), and the frame's own time, not
+the start of its section, places the card and the pin. After these checks each claim is labelled
+`quote`, `frame` or `segment`, the last meaning that only an interval is cited. The interface marks
+those claims and shows no picture for them, because a frame chosen by the application would suggest
+support that nobody checked. The two baselines receive no frames, so they cannot cite any.
+
+With `FRAMECITE_REVISE_CLAIMS=true`, the agent asks once for exact evidence, or a narrower claim,
+when an accepted answer still has `segment` claims. This costs one more model call. If the revision
+fails, the first answer is kept. It is off by default: whether it improves accuracy or only adds
+abstentions has not been measured. [The protocol](EVALUATION.md) describes how to test it.
+
 Follow-up questions include up to three earlier turns as context that cannot be cited. Overviews
 read text from every window in one bounded call and are labelled as generated, not inspected.
 

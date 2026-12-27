@@ -27,7 +27,7 @@ framecite = "framecite.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-framecite = ["web/*"]
+framecite = ["web/*", "review.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

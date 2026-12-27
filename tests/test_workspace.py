@@ -138,10 +138,97 @@ def test_verified_quote_is_pinned_and_invented_quote_removed(settings, store, re
     assert long.usage["model_calls"] == claim_calls
 
 
+def ask_agent(settings, store, retriever, vid, steps):
+    provider = ScriptedProvider(steps)
+    request = AskRequest(question="What is an array?", video_ids=[vid])
+    response = Agent(settings, store, retriever, provider).ask(request)
+    lines = (settings.data_dir / "traces" / f"{response.trace_id}.jsonl").read_text().splitlines()
+    return response, provider, [json.loads(line) for line in lines]
+
+
+def test_visual_claim_points_to_the_frame_it_cites(settings, store, retriever, indexed):
+    vid, segment, _ = indexed
+    steps = agent_steps(segment, frame_ids=["f7", "F7", "F99"])
+    response, provider, trace = ask_agent(settings, store, retriever, vid, steps)
+    shown = [b["text"] for b in provider.messages[-1][-1]["content"][0]["content"] if "text" in b]
+    labels = [text for text in shown if text.startswith("Frame F")]
+    assert len(labels) == 8 and labels[6].startswith("Frame F7, at 2.")
+    claim, source = response.claims[0], response.sources[0]
+    assert claim.evidence == "frame" and claim.quote is None
+    assert [(f.segment_id, f.index) for f in claim.frames] == [(segment.id, 6)]
+    # The time comes from the frame, late in the segment, not from where the segment starts.
+    assert claim.frames[0].time == source.frame_times[6] > 2 > source.start
+    assert [e["frame_id"] for e in trace if e["event"] == "frame_rejected"] == ["F99"]
+
+
+def test_claims_are_labelled_with_the_best_evidence_left(settings, store, retriever, indexed):
+    vid, segment, _ = indexed
+
+    def label(**claim):
+        steps = agent_steps(segment, **claim)
+        return ask_agent(settings, store, retriever, vid, steps)[0].claims[0].evidence
+
+    assert label(quote="in contiguous positions", frame_ids=["F1"]) == "quote"
+    assert label(quote="arrays are always the fastest", frame_ids=["F1"]) == "frame"
+    assert label(quote="arrays are always the fastest", frame_ids=["F42"]) == "segment"
+    assert label() == "segment"
+
+
+def test_frame_from_an_uncited_segment_adds_that_segment(settings, store, retriever, indexed):
+    vid, segment, _ = indexed
+    other = segment.model_copy(update={"id": f"{vid}-0001", "start": 1.0})
+    store.put_segment(other)
+    steps = [
+        call("search_segments", {"query": "array"}),
+        call("inspect_segment", {"segment_id": segment.id}),
+        call("inspect_segment", {"segment_id": other.id}),
+        answer(segment, frame_ids=["F9"]),
+    ]
+    response = ask_agent(settings, store, retriever, vid, steps)[0]
+    assert response.claims[0].segment_ids == [segment.id, other.id]
+    assert {s.segment_id for s in response.sources} == {segment.id, other.id}
+    assert response.claims[0].frames[0].index == 0
+
+
+def test_revision_is_off_by_default_and_asks_only_once(settings, store, retriever, indexed):
+    vid, segment, _ = indexed
+    weak = agent_steps(segment)
+    assert ask_agent(settings, store, retriever, vid, weak)[0].usage["model_calls"] == 3
+
+    settings.revise_claims = True
+    steps = weak + [answer(segment, quote="in contiguous positions")]
+    response, provider, trace = ask_agent(settings, store, retriever, vid, steps)
+    assert response.claims[0].evidence == "quote" and response.usage["model_calls"] == 4
+    feedback = provider.messages[-1][-1]["content"][0]
+    assert feedback["is_error"] and "Arrays are contiguous." in feedback["content"]
+    assert [e["weak"] for e in trace if e["event"] == "revision_requested"]
+
+    # Still weak after revising: accepted and labelled, never asked again.
+    response = ask_agent(settings, store, retriever, vid, weak + [answer(segment)])[0]
+    assert response.claims[0].evidence == "segment" and response.usage["model_calls"] == 4
+
+    # Exact evidence from the start costs no extra call.
+    steps = agent_steps(segment, frame_ids=["F2"])
+    assert ask_agent(settings, store, retriever, vid, steps)[0].usage["model_calls"] == 3
+
+
+def test_failed_revision_keeps_the_first_answer(settings, store, retriever, indexed):
+    vid, segment, _ = indexed
+    settings.revise_claims = True
+    failure = FrameCiteError("provider_unavailable", "Down", 503)
+    broken = call("submit_answer", {"status": "supported", "claims": []})
+    for ending in ([failure], [broken, broken]):
+        steps = agent_steps(segment) + ending
+        response, _, trace = ask_agent(settings, store, retriever, vid, steps)
+        assert response.claims[0].text == "Arrays are contiguous."
+        assert "revision_failed" in [e["event"] for e in trace]
+
+
 def test_model_is_asked_for_a_quote_before_each_claim():
     schema = next(t for t in TOOLS if t["name"] == "submit_answer")["input_schema"]
     claim = schema["$defs"]["Claim"]
-    assert list(claim["properties"]) == ["segment_ids", "quote", "text"] == claim["required"]
+    fields = ["segment_ids", "quote", "frame_ids", "text"]
+    assert list(claim["properties"]) == fields == claim["required"]
 
 
 # Search
