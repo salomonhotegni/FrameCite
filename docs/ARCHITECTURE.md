@@ -4,6 +4,9 @@ FastAPI accepts uploads and links, writes job input under an opaque video ID, an
 one ingestion worker. SQLite records transitions: queued → downloading (links only) →
 transcribing → captioning → indexing → ready, or failed. Startup requeues unfinished jobs;
 retry reuses completed transcript and segment captions. Qdrant upserts use stable IDs.
+Windows are captioned concurrently (four by default). A failure or cancellation stops new paid
+calls, and finished windows are kept. Speech-only videos store empty descriptions, which
+can be filled in later without repeating transcription.
 
 PyAV probes supported local containers and extracts frames by actual presentation time.
 Frame timestamps are normalized against the video stream start. FFmpeg creates cached
@@ -38,6 +41,17 @@ budget ledger; ambiguous provider failures keep their reservations.
 Traces contain tools, evidence IDs, times, model configuration and usage. Request bodies
 sent to the provider (base64 frames) are not logged. Trace answer text and search queries
 may contain user content, so traces are local artifacts, not public telemetry.
+
+The workspace in `src/framecite/web` is plain HTML, CSS and JavaScript modules with no build
+step or third-party assets, served under a restrictive content security policy. All titles,
+transcripts and model output are inserted as text, never markup. The Gradio interface is mounted
+at `/classic`. `/ask/stream` relays trace events as progress; when the client disconnects, the
+agent stops before its next tool or paid call.
+
+Claims may carry a transcript quote. `transcript.py` matches it word for word inside the cited
+interval, attaches the cue time, or removes the quote and records `quote_rejected` in the trace.
+Follow-up questions include up to three earlier turns as context that cannot be cited. Overviews
+read text from every window in one bounded call and are labelled as generated, not inspected.
 
 Deliberate limits: one application process, one ingestion worker, no cloud telemetry,
 no arbitrary tool execution, no streaming video, no identity tracking, no graph database.

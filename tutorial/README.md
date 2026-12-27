@@ -1,5 +1,10 @@
 # Build FrameCite: from the first import to a working video agent
 
+**Workspace update (v0.2, 2026-12-27):** this tutorial builds v0.1, whose Gradio interface now
+lives at `/classic`. The current app adds a web workspace, streaming answers, moment search,
+verified quotes and chapters. The appendix does not include them; see
+[Architecture](../docs/ARCHITECTURE.md) and the files under [src/framecite](../src/framecite).
+
 **GPU extension (2026-09-11):** this tutorial's complete appendix preserves the original
 CPU reference snapshot. The current app also supports optional GPU execution. After
 reproducing this snapshot, follow [GPU setup](../docs/GPU.md) and read

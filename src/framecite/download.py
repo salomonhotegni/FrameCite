@@ -7,7 +7,8 @@ import threading
 import time
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from .schema import FrameCiteError
 
@@ -38,6 +39,24 @@ def validate_url(url):
         ) from exc
 
 
+def connect_any(addresses, port=443, budget=15):
+    """Connect to the first reachable validated numeric IP; never resolve the host again.
+
+    IPv4 goes first because hosts often publish IPv6 addresses that this network cannot reach.
+    """
+    deadline = time.monotonic() + budget
+    failure = OSError("No address to connect to")
+    for address in sorted(addresses, key=lambda a: ":" in a):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            return socket.create_connection((address, port), timeout=min(5, remaining))
+        except OSError as exc:
+            failure = exc
+    raise failure
+
+
 class EgressProxy(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -47,9 +66,7 @@ class EgressProxy(BaseHTTPRequestHandler):
             host, port = self.path.rsplit(":", 1)
             if port != "443":
                 raise ValueError("HTTPS only")
-            addresses = public_addresses(host.strip("[]"))
-            # Connect to the validated numeric IP; never resolve the host again.
-            remote = socket.create_connection((addresses[0], 443), timeout=15)
+            remote = connect_any(public_addresses(host.strip("[]")))
         except (ValueError, OSError):
             self.send_error(403, "Destination rejected")
             return
@@ -84,7 +101,7 @@ def guarded_proxy():
         thread.join(timeout=2)
 
 
-def download(url, folder, settings):
+def download(url, folder, settings, tick=None):
     import httpx
     from yt_dlp import YoutubeDL
     from yt_dlp.utils import DownloadError
@@ -98,6 +115,9 @@ def download(url, folder, settings):
         downloaded[data.get("filename", "direct")] = data.get("downloaded_bytes", 0)
         if sum(downloaded.values()) > settings.max_bytes or time.monotonic() - started > 600:
             raise DownloadError("Download exceeded size or time limit")
+        if tick:
+            total = data.get("total_bytes") or data.get("total_bytes_estimate")
+            tick(min(1.0, data.get("downloaded_bytes", 0) / total) if total else None)
 
     with guarded_proxy() as proxy:
         if parsed.hostname not in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}:
@@ -109,18 +129,19 @@ def download(url, folder, settings):
                 ) as client:
                     with client.stream("GET", url) as response:
                         response.raise_for_status()
+                        total = int(response.headers.get("content-length") or 0)
                         length = 0
                         with destination.open("wb") as f:
                             for chunk in response.iter_bytes(65536):
                                 length += len(chunk)
-                                progress({"downloaded_bytes": length})
+                                progress({"downloaded_bytes": length, "total_bytes": total})
                                 f.write(chunk)
             except Exception as exc:
                 destination.unlink(missing_ok=True)
                 raise FrameCiteError(
                     "download_failed", "Direct video download failed or exceeded limits", 422
                 ) from exc
-            return destination, None, "Linked video"
+            return destination, None, unquote(Path(parsed.path).stem)[:200] or "Linked video"
 
         def match(info, *, incomplete=False):
             if info.get("is_live") or (info.get("duration") or 0) > settings.max_duration:

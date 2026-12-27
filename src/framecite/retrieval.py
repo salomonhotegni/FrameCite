@@ -89,7 +89,7 @@ class Retriever:
                     wait=True,
                 )
 
-    def search(self, query, video_ids, mode="multimodal"):
+    def search(self, query, video_ids, mode="multimodal", limit=5):
         from qdrant_client import models
 
         with self.lock:
@@ -97,10 +97,13 @@ class Retriever:
             if not segments:
                 return []
             texts = [s.text + ("\n" + s.visual if mode == "multimodal" else "") for s in segments]
-            scores = BM25Okapi([words(t) or ["__empty__"] for t in texts]).get_scores(words(query))
-            lexical = [
-                segments[i].id for i in sorted(range(len(scores)), key=lambda i: -scores[i])[:20]
-            ]
+            corpus = [words(t) or ["__empty__"] for t in texts]
+            terms = words(query)
+            scores = BM25Okapi(corpus).get_scores(terms)
+            # Only segments sharing a query word may earn lexical rank. Otherwise ties at zero
+            # would hand the start of the video as much weight as the best semantic matches.
+            matching = [i for i, tokens in enumerate(corpus) if not set(terms).isdisjoint(tokens)]
+            lexical = [segments[i].id for i in sorted(matching, key=lambda i: -scores[i])[:20]]
             dense = self.client.query_points(
                 mode,
                 query=self.encode([query], query=True)[0],
@@ -113,7 +116,22 @@ class Retriever:
             ).points
             ranking = rrf([lexical, [p.payload["segment_id"] for p in dense]])
             by_id = {s.id: s for s in segments}
-            return [by_id[sid] for sid in ranking[:5] if sid in by_id]
+            return [by_id[sid] for sid in ranking if sid in by_id][:limit]
+
+    def remove(self, video_id):
+        from qdrant_client import models
+
+        selector = models.FilterSelector(
+            filter=models.Filter(
+                must=[
+                    models.FieldCondition(key="video_id", match=models.MatchValue(value=video_id))
+                ]
+            )
+        )
+        with self.lock:
+            for name in ("transcript", "multimodal"):
+                if self.client.collection_exists(name):
+                    self.client.delete(name, points_selector=selector, wait=True)
 
     def clear(self):
         with self.lock:

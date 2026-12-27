@@ -163,13 +163,13 @@ def build_ui():
                             "### Upload a video\nBring a lecture, demo, or talk from your device."
                         )
                         file = gr.File(
-                            label="Video ? MP4, MOV, WebM",
+                            label="Video · MP4, MOV, WebM",
                             file_types=[".mp4", ".mov", ".webm"],
                             elem_id="fc-upload",
                         )
-                        gr.Markdown("Up to **500 MB** ? **1 hour** per video")
+                        gr.Markdown("Up to **500 MB** · **1 hour** per video")
                         captions = gr.File(
-                            label="Optional English subtitles ? SRT or VTT",
+                            label="Optional English subtitles · SRT or VTT",
                             file_types=[".srt", ".vtt"],
                         )
                         upload_btn = gr.Button("Upload video", variant="primary")
@@ -179,7 +179,7 @@ def build_ui():
                         )
                         url = gr.Textbox(
                             label="YouTube or direct HTTPS video link",
-                            placeholder="https://www.youtube.com/watch?v=?",
+                            placeholder="https://www.youtube.com/watch?v=…",
                         )
                         link_btn = gr.Button("Add video link", variant="primary")
                         gr.Markdown(
@@ -261,7 +261,7 @@ def build_ui():
                         with gr.Accordion("Request details", open=False):
                             usage = gr.JSON(label="Latency and estimated cost")
                             trace = gr.JSON(label="Execution trace")
-        gr.HTML('<div class="fc-footer">FrameCite ? Ask your videos. Check the evidence.</div>')
+        gr.HTML('<div class="fc-footer">FrameCite · Ask your videos. Check the evidence.</div>')
         file.upload(video_selected, file)
         captions.upload(subtitles_selected, captions)
         upload_btn.click(upload, [file, captions, observed], [status, observed], **library_events)

@@ -3,7 +3,7 @@
 import json
 import time
 
-from .provider import Claude
+from .provider import Claude, rejected
 from .schema import FrameCiteError
 
 
@@ -96,6 +96,7 @@ class OpenAIProvider(Claude):
             api_key=cfg.openai_api_key.get_secret_value(), max_retries=0, timeout=min(45, remaining)
         )
         started = time.monotonic()
+        reservation = None
         try:
             counted = client.responses.input_tokens.count(**payload)
             upper = self.cost(int(counted.input_tokens * 1.05) + 256, max_tokens)
@@ -123,6 +124,10 @@ class OpenAIProvider(Claude):
             )
         except openai.APIError as exc:
             trace.write("provider_error", error_type=type(exc).__name__)
+            if known := rejected(exc, "OpenAI", "OPENAI_API_KEY"):
+                if reservation:
+                    self.store.settle(reservation, 0)
+                raise known from exc
             raise FrameCiteError(
                 "provider_error", "OpenAI request failed; inspect trace and retry", 502
             ) from exc

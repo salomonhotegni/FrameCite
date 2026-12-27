@@ -32,3 +32,24 @@ class BodyLimit:
             return message
 
         await self.app(scope, bounded_receive, send)
+
+
+class SameOriginWrites:
+    """Refuse state-changing requests that a browser sent on behalf of another website.
+
+    The app has no login, so without this any page open in the same browser could submit
+    uploads to the loopback address and spend the inference budget.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["method"] not in {"GET", "HEAD", "OPTIONS"}:
+            site = dict(scope["headers"]).get(b"sec-fetch-site", b"none")
+            if site not in {b"none", b"same-origin"}:
+                return await JSONResponse(
+                    {"error": {"code": "cross_origin", "message": "Cross-site request refused"}},
+                    status_code=403,
+                )(scope, receive, send)
+        await self.app(scope, receive, send)

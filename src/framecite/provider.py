@@ -16,6 +16,33 @@ def image_block(path):
     }
 
 
+def rejected(exc, name, key_name):
+    """Map an unambiguous provider rejection to an actionable error, or None if uncertain.
+
+    A 4xx response means nothing was generated or billed, so its reservation can be released.
+    Timeouts, connection failures and 5xx responses stay uncertain and keep theirs.
+    """
+    status = getattr(exc, "status_code", None)
+    code = str(getattr(exc, "code", None) or "")
+    if status in {401, 403}:
+        return FrameCiteError(
+            "provider_auth", f"{name} rejected the API key. Check {key_name} in .env", 502
+        )
+    if status == 429 and code == "insufficient_quota":
+        return FrameCiteError(
+            "provider_quota", f"Your {name} account has no remaining quota. Check its billing", 502
+        )
+    if status == 429:
+        return FrameCiteError(
+            "provider_rate_limited", f"{name} rate limit reached. Wait a moment and try again", 503
+        )
+    if status in {400, 404, 413, 422}:
+        return FrameCiteError(
+            "provider_rejected", f"{name} rejected the request; inspect the trace", 502
+        )
+    return None
+
+
 def make_provider(settings, store):
     if settings.provider == "openai":
         from .openai_provider import OpenAIProvider
@@ -47,6 +74,7 @@ class Claude:
         if tools:
             payload["tools"] = tools
         started = time.monotonic()
+        reservation = None
         try:
             counted = client.messages.count_tokens(**payload)
             input_bound = int(counted.input_tokens * 1.05) + 256
@@ -65,6 +93,10 @@ class Claude:
         except anthropic.APIError as exc:
             # An uncertain request may have been billed: retain its reservation.
             trace.write("provider_error", error_type=type(exc).__name__)
+            if known := rejected(exc, "Anthropic", "ANTHROPIC_API_KEY"):
+                if reservation:
+                    self.store.settle(reservation, 0)
+                raise known from exc
             raise FrameCiteError(
                 "provider_error", "Inference provider failed; inspect trace and retry", 502
             ) from exc

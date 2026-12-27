@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>FrameCite</title>
+<link rel="icon" href="/assets/icon.svg">
+<link rel="stylesheet" href="/assets/style.css">
+<script type="module" src="/assets/app.js"></script>
+</head>
+<body data-pane="watch">
+<header class="top">
+  <a class="brand" href="/"><img src="/assets/icon.svg" alt="" width="28" height="28">FrameCite</a>
+  <form id="search" role="search">
+    <input id="search-input" type="search" maxlength="500" autocomplete="off"
+      placeholder="Find a moment in any video" aria-label="Find a moment in any video">
+    <kbd aria-hidden="true">/</kbd>
+  </form>
+  <span id="budget" class="budget"></span>
+  <button id="theme" class="icon" type="button" aria-label="Switch light or dark theme">◐</button>
+</header>
+<nav class="panes" aria-label="Sections">
+  <button type="button" data-go="library">Library</button>
+  <button type="button" data-go="watch">Watch</button>
+  <button type="button" data-go="ask">Ask</button>
+</nav>
+<p id="notice" class="notice" hidden></p>
+<main>
+  <section id="library" aria-labelledby="library-title">
+    <div class="head"><h2 id="library-title">Library</h2>
+      <button id="add" class="primary small" type="button">Add video</button></div>
+    <ul id="videos"></ul>
+  </section>
+  <section id="watch" aria-label="Video">
+    <div id="welcome" hidden>
+      <h1>Ask your videos.<br>Check the evidence.</h1>
+      <p>Add a lecture, demo or talk. FrameCite transcribes it, indexes what is said and shown,
+        and answers questions with citations that jump to the exact moment.</p>
+      <button id="welcome-add" class="primary" type="button">Add your first video</button>
+      <p class="hint">You can also drop a file anywhere on this page.</p>
+    </div>
+    <div id="stage" hidden>
+      <video id="player" controls playsinline preload="metadata"></video>
+      <div id="timeline" aria-hidden="true"></div>
+      <div class="head"><h1 id="title"></h1><a id="origin" target="_blank" rel="noreferrer" hidden>Open original</a></div>
+      <p id="unplayable" class="hint" hidden>Your browser can’t play this file format directly.
+        Cited moments still play as converted clips.</p>
+      <div id="tabs" role="tablist" aria-label="Video details"></div>
+      <div id="panel" role="tabpanel" tabindex="-1"></div>
+    </div>
+  </section>
+  <section id="ask" aria-labelledby="ask-title">
+    <div class="head"><h2 id="ask-title">Ask</h2>
+      <span><button id="history" class="link" type="button">History</button>
+      <button id="fresh" class="link" type="button" hidden>New conversation</button></span></div>
+    <div id="thread" aria-live="polite"></div>
+    <form id="composer" novalidate>
+      <p id="scope" class="hint"></p>
+      <textarea id="question" rows="3" minlength="3" maxlength="2000" required
+        aria-label="Your question" placeholder="Ask about what was said or shown"></textarea>
+      <div class="row">
+        <select id="variant" aria-label="How to answer">
+          <option value="agent">Inspect frames and speech</option>
+          <option value="multimodal_rag">Quick: speech and descriptions</option>
+          <option value="transcript">Quick: speech only</option>
+        </select>
+        <button id="send" class="primary" type="submit">Ask</button>
+      </div>
+    </form>
+  </section>
+</main>
+<dialog id="adder" aria-labelledby="adder-title">
+  <form id="add-form">
+    <div class="head"><h2 id="adder-title">Add a video</h2>
+      <button class="icon" type="button" data-close aria-label="Close">✕</button></div>
+    <label id="drop"><input id="file" type="file" accept=".mp4,.mov,.webm">
+      <strong id="file-name">Choose a video or drop it here</strong>
+      <span>MP4, MOV or WebM, up to 500 MB and 1 hour</span></label>
+    <p class="or">or</p>
+    <label class="field">Video link
+      <input id="url" type="url" maxlength="2048" placeholder="https://www.youtube.com/watch?v=…"></label>
+    <label class="field" id="subs-field">Subtitles (optional)
+      <input id="subs" type="file" accept=".srt,.vtt">
+      <span class="hint">English SRT or VTT. Skips transcription, so it’s faster.</span></label>
+    <label class="check"><input id="visuals" type="checkbox" checked>
+      <span>Describe what’s on screen<span class="hint" id="visuals-hint"></span></span></label>
+    <p id="add-error" class="error" role="alert" hidden></p>
+    <progress id="upload" max="1" value="0" hidden></progress>
+    <div class="row end"><button type="button" data-close>Cancel</button>
+      <button id="add-submit" class="primary" type="submit">Add video</button></div>
+  </form>
+</dialog>
+<dialog id="confirm"><form method="dialog"><h2 id="confirm-title"></h2><p id="confirm-text"></p>
+  <div class="row end"><button value="">Keep</button><button value="yes" class="danger">Delete</button></div></form></dialog>
+<div id="toasts" role="status"></div>
+</body>
+</html>

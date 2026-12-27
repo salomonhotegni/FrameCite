@@ -2,24 +2,62 @@ import asyncio
 import json
 import shutil
 import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, File, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, File, Form, Query, UploadFile
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 
+from . import __version__, overview, transcript
 from .agent import Agent
 from .config import Settings
 from .download import validate_url
 from .ingestion import Ingestor
 from .library import LibraryAccess, LibraryMiddleware, clear_library
-from .limits import BodyLimit
-from .media import make_clip
+from .limits import BodyLimit, SameOriginWrites
+from .media import make_clip, poster
 from .provider import make_provider
 from .retrieval import Retriever
-from .schema import AskRequest, AskResponse, FrameCiteError, LinkRequest
+from .schema import AskRequest, AskResponse, FrameCiteError, LinkRequest, MomentRequest
 from .storage import Store, Trace
+
+WEB = Path(__file__).parent / "web"
+# Everything the interface loads is local; inline scripts and foreign origins are refused.
+PAGE_POLICY = (
+    "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; "
+    "form-action 'self'; frame-ancestors 'none'"
+)
+
+
+def progress_event(event, values, store):
+    """Translate internal trace events into the public progress stream."""
+    if event == "thinking":
+        return {"stage": "writing" if values["final"] else "thinking"}
+    if event == "search":
+        return {
+            "stage": "searched",
+            "query": values["query"],
+            "found": len(values["segment_ids"]),
+        }
+    if event == "inspect":
+        segment = store.segment(values["segment_id"])
+        return {
+            "stage": "inspected",
+            "segment_id": segment.id,
+            "video_id": segment.video_id,
+            "title": store.video(segment.video_id)["title"],
+            "start": segment.start,
+            "end": segment.end,
+            "frames": len(values["frame_times"]),
+        }
+    if event == "output_rejected":
+        return {"stage": "repairing"}
+    return None
 
 
 def create_app(settings=None, store=None, retriever=None, provider=None, with_ui=False):
@@ -40,9 +78,10 @@ def create_app(settings=None, store=None, retriever=None, provider=None, with_ui
         if hasattr(retriever, "client"):
             retriever.client.close()
 
-    app = FastAPI(title="FrameCite", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="FrameCite", version=__version__, lifespan=lifespan)
     app.add_middleware(BodyLimit, maximum=settings.max_bytes + 6_000_000)
     app.add_middleware(LibraryMiddleware, access=library_access)
+    app.add_middleware(SameOriginWrites)
     app.state.ingestor = ingestor
     app.state.store = store
     app.state.library_access = library_access
@@ -53,10 +92,55 @@ def create_app(settings=None, store=None, retriever=None, provider=None, with_ui
             status_code=exc.status, content={"error": {"code": exc.code, "message": exc.message}}
         )
 
+    @app.exception_handler(RequestValidationError)
+    async def validation_handler(request, exc):
+        first = exc.errors()[0]
+        field = ".".join(str(part) for part in first["loc"][1:])
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error": {
+                    "code": "invalid_request",
+                    "message": f"{field}: {first['msg']}" if field else first["msg"],
+                }
+            },
+        )
+
+    def folder_of(video_id):
+        store.video(video_id)  # Unknown IDs are rejected before touching the filesystem.
+        return settings.data_dir / "videos" / video_id
+
+    def media_of(video_id):
+        folder = folder_of(video_id)
+        if not (folder / "media.json").is_file():
+            raise FrameCiteError("not_ready", "This video has not been downloaded yet", 409)
+        manifest = json.loads((folder / "media.json").read_text(encoding="utf-8"))
+        return folder / manifest["file"], manifest
+
+    def answer_question(request, trace):
+        history, previous = [], request.previous_id
+        while previous and len(history) < 3:
+            earlier = store.answer(previous)
+            history.insert(
+                0,
+                {
+                    "question": earlier["question"],
+                    "answer": [c["text"] for c in earlier["body"]["claims"]],
+                },
+            )
+            previous = earlier["previous_id"]
+        # Retain protection even if the HTTP request ends before its worker finishes.
+        with library_access.use():
+            response = agent.ask(request, trace, history)
+            if request.save:
+                store.save_answer(request, response)
+            return response
+
     @app.get("/health")
     def health():
         return {
             "status": "ok",
+            "version": __version__,
             "provider_configured": settings.provider_configured(),
             "provider": settings.provider,
             "budget": store.budget(),
@@ -84,27 +168,149 @@ def create_app(settings=None, store=None, retriever=None, provider=None, with_ui
 
     @app.get("/videos/{video_id}")
     def video(video_id: str):
+        folder = folder_of(video_id)
+        source = folder / "input.json"
+        metadata = json.loads(source.read_text(encoding="utf-8")) if source.is_file() else {}
+        return {**store.video(video_id), "url": metadata.get("url")}
+
+    @app.delete("/videos/{video_id}")
+    def delete_video(video_id: str):
+        return clear_library(settings, store, retriever, ingestor, library_access, only=video_id)
+
+    @app.post("/videos/{video_id}/cancel", status_code=202)
+    def cancel(video_id: str):
+        store.video(video_id)
+        ingestor.cancel(video_id)
         return store.video(video_id)
+
+    @app.get("/videos/{video_id}/media")
+    def original(video_id: str):
+        path, _ = media_of(video_id)
+        return FileResponse(
+            path, media_type="video/webm" if path.suffix == ".webm" else "video/mp4"
+        )
+
+    @app.get("/videos/{video_id}/poster")
+    def still(video_id: str):
+        path, manifest = media_of(video_id)
+        with clip_lock:
+            dest = poster(path, manifest["duration"], path.parent / "poster.jpg")
+        return FileResponse(
+            dest, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"}
+        )
+
+    @app.get("/videos/{video_id}/segments")
+    def segments(video_id: str):
+        store.video(video_id)
+        return store.segments([video_id])
+
+    @app.get("/videos/{video_id}/transcript")
+    def video_transcript(video_id: str, format: Literal["json", "txt", "srt", "vtt"] = "json"):
+        cues = transcript.load_cues(folder_of(video_id))
+        if format == "json":
+            return cues
+        return PlainTextResponse(
+            transcript.export(cues, format),
+            headers={"Content-Disposition": f'attachment; filename="transcript.{format}"'},
+        )
+
+    @app.get("/videos/{video_id}/overview")
+    def read_overview(video_id: str):
+        """The saved overview, or null if none has been generated."""
+        store.video(video_id)
+        return overview.load(settings, video_id)
+
+    @app.post("/videos/{video_id}/overview")
+    def create_overview(video_id: str):
+        return overview.generate(
+            settings, store, provider, video_id, Trace(settings, kind="overview")
+        )
+
+    @app.post("/videos/{video_id}/visuals", status_code=202)
+    def add_visuals(video_id: str):
+        """Describe the frames of a video that was first processed as transcript only."""
+        if store.video(video_id)["state"] != "ready":
+            raise FrameCiteError("not_ready", "The video must finish processing first", 409)
+        if not settings.provider_configured():
+            raise FrameCiteError("provider_unconfigured", "Add a provider API key to .env", 503)
+        source = folder_of(video_id) / "input.json"
+        metadata = json.loads(source.read_text(encoding="utf-8"))
+        source.write_text(json.dumps({**metadata, "visuals": True}), encoding="utf-8")
+        store.update_video(video_id, state="queued", progress=0)
+        ingestor.submit(video_id)
+        return store.video(video_id)
+
+    @app.post("/search")
+    def moments(request: MomentRequest):
+        """Find moments with local retrieval only. Makes no paid calls."""
+        ready = [v for v in store.videos() if v["state"] == "ready"]
+        chosen = [v for v in ready if not request.video_ids or v["id"] in request.video_ids]
+        titles = {v["id"]: v["title"] for v in chosen}
+        if not titles:
+            return []
+        cues = {vid: transcript.load_cues(folder_of(vid)) for vid in titles}
+        results, seen = [], set()
+        # Overlapping windows can surface one moment twice, so look slightly further.
+        for segment in retriever.search(request.query, list(titles), limit=request.limit * 2):
+            cue = transcript.best_cue(
+                request.query, cues[segment.video_id], segment.start, segment.end
+            )
+            start = max(segment.start, cue.start) if cue else segment.start
+            if (segment.video_id, start) in seen:
+                continue
+            seen.add((segment.video_id, start))
+            results.append(
+                {
+                    "video_id": segment.video_id,
+                    "title": titles[segment.video_id],
+                    "segment_id": segment.id,
+                    "start": start,
+                    "text": cue.text if cue else segment.text[:240],
+                    "visual": segment.visual[:240],
+                    "matched_words": cue is not None,
+                }
+            )
+        return results[: request.limit]
+
+    @app.get("/answers")
+    def answers(limit: int = Query(default=50, ge=1, le=200)):
+        return store.answers(limit)
+
+    @app.get("/answers/{answer_id}")
+    def answer(answer_id: str):
+        return store.answer(answer_id)
+
+    @app.delete("/answers/{answer_id}")
+    def delete_answer(answer_id: str):
+        store.answer(answer_id)
+        store.delete_answer(answer_id)
+        return {"id": answer_id, "deleted": True}
 
     @app.post("/videos/link", status_code=202)
     def link(request: LinkRequest):
         validate_url(request.url)
         vid = store.create_video("Linked video", urlsplit(request.url).hostname)
         folder = settings.data_dir / "videos" / vid
-        (folder / "input.json").write_text(json.dumps({"url": request.url}), encoding="utf-8")
+        (folder / "input.json").write_text(
+            json.dumps({"url": request.url, "visuals": request.visuals}), encoding="utf-8"
+        )
         ingestor.submit(vid)
         return store.video(vid)
 
     @app.post("/videos/upload", status_code=202)
-    async def upload(file: UploadFile = File(...), subtitles: UploadFile | None = File(None)):
+    async def upload(
+        file: UploadFile = File(...),
+        subtitles: UploadFile | None = File(None),
+        visuals: bool = Form(True),
+    ):
         suffix = Path(file.filename or "").suffix.lower()
         if suffix not in {".mp4", ".mov", ".webm"}:
             raise FrameCiteError("unsupported_file", "Upload an MP4, MOV or WebM", 415)
         if subtitles and Path(subtitles.filename or "").suffix.lower() not in {".srt", ".vtt"}:
             raise FrameCiteError("unsupported_subtitles", "Subtitles must be SRT or VTT", 415)
-        vid = store.create_video(Path(file.filename).name)
+        vid = store.create_video(Path(file.filename).stem)
         folder = settings.data_dir / "videos" / vid
-        metadata = {"file": "source" + suffix}
+        metadata = {"file": "source" + suffix, "visuals": visuals}
         try:
             for item, dest, limit in [(file, folder / metadata["file"], settings.max_bytes)] + (
                 [
@@ -152,14 +358,12 @@ def create_app(settings=None, store=None, retriever=None, provider=None, with_ui
     async def ask(request: AskRequest):
         trace = Trace(settings)
 
-        def run_agent():
-            # Retain protection even if the HTTP request times out before its worker finishes.
-            with library_access.use():
-                return agent.ask(request, trace)
-
         try:
-            return await asyncio.wait_for(asyncio.to_thread(run_agent), settings.deadline_seconds)
+            return await asyncio.wait_for(
+                asyncio.to_thread(answer_question, request, trace), settings.deadline_seconds
+            )
         except TimeoutError:
+            trace.cancelled = True
             trace.write("deadline")
             return JSONResponse(
                 status_code=504,
@@ -176,6 +380,68 @@ def create_app(settings=None, store=None, retriever=None, provider=None, with_ui
                 status_code=exc.status,
                 content={"error": {"code": exc.code, "message": exc.message, "trace_id": trace.id}},
             )
+
+    @app.post("/ask/stream")
+    async def ask_stream(request: AskRequest):
+        """Server-sent events: `progress` updates, then exactly one `answer` or `error`.
+
+        Closing the connection stops the agent before its next tool or paid call.
+        """
+        trace = Trace(settings)
+        loop, queue = asyncio.get_running_loop(), asyncio.Queue()
+
+        def push(kind, data):
+            try:
+                loop.call_soon_threadsafe(queue.put_nowait, (kind, data))
+            except RuntimeError:
+                pass  # The server stopped while this worker was finishing.
+
+        def listen(event, values):
+            if update := progress_event(event, values, store):
+                push("progress", update)
+
+        def work():
+            try:
+                push("answer", answer_question(request, trace).model_dump())
+            except FrameCiteError as exc:
+                push("error", {"code": exc.code, "message": exc.message, "trace_id": trace.id})
+            except Exception as exc:
+                trace.write("error", error_type=type(exc).__name__)
+                message = "Something went wrong while answering. The trace has details"
+                push("error", {"code": "internal", "message": message, "trace_id": trace.id})
+
+        trace.listener = listen
+
+        async def events():
+            loop.run_in_executor(None, work)
+            deadline = time.monotonic() + settings.deadline_seconds
+            try:
+                while True:
+                    try:
+                        wait = min(10, max(0.01, deadline - time.monotonic()))
+                        kind, data = await asyncio.wait_for(queue.get(), wait)
+                    except TimeoutError:
+                        if time.monotonic() < deadline:
+                            yield ": keep-alive\n\n"
+                            continue
+                        trace.write("deadline")
+                        kind, data = (
+                            "error",
+                            {
+                                "code": "deadline",
+                                "message": "Request deadline exceeded",
+                                "trace_id": trace.id,
+                            },
+                        )
+                    yield f"event: {kind}\ndata: {json.dumps(data)}\n\n"
+                    if kind != "progress":
+                        return
+            finally:
+                trace.cancelled = True
+
+        return StreamingResponse(
+            events(), media_type="text/event-stream", headers={"Cache-Control": "no-store"}
+        )
 
     @app.get("/segments/{segment_id}/clip")
     def clip(segment_id: str):
@@ -225,7 +491,15 @@ def create_app(settings=None, store=None, retriever=None, provider=None, with_ui
         from .ui import build_ui
         from .ui_theme import CSS, app_theme
 
-        app = gr.mount_gradio_app(app, build_ui(), path="/", theme=app_theme(), css=CSS)
+        @app.get("/", include_in_schema=False)
+        def workspace():
+            return FileResponse(
+                WEB / "index.html",
+                headers={"Content-Security-Policy": PAGE_POLICY, "Cache-Control": "no-cache"},
+            )
+
+        app.mount("/assets", StaticFiles(directory=WEB), name="assets")
+        app = gr.mount_gradio_app(app, build_ui(), path="/classic", theme=app_theme(), css=CSS)
     return app
 
 

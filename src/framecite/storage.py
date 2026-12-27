@@ -1,5 +1,6 @@
 import json
 import sqlite3
+import threading
 import time
 import uuid
 from contextlib import contextmanager
@@ -23,6 +24,10 @@ class Store:
                 CREATE TABLE IF NOT EXISTS charges (
                     id TEXT PRIMARY KEY, trace_id TEXT, reserved REAL, actual REAL,
                     state TEXT, created REAL);
+                CREATE TABLE IF NOT EXISTS answers (
+                    id TEXT PRIMARY KEY, question TEXT, video_ids TEXT, variant TEXT,
+                    previous_id TEXT, body TEXT, created REAL);
+                CREATE INDEX IF NOT EXISTS segments_by_video ON segments (video_id);
             """)
 
     @contextmanager
@@ -63,7 +68,14 @@ class Store:
 
     def videos(self):
         with self.connect() as db:
-            return [dict(r) for r in db.execute("SELECT * FROM videos ORDER BY created DESC")]
+            return [
+                dict(r)
+                for r in db.execute("""
+                    SELECT v.*, COUNT(s.id) AS segments,
+                        COALESCE(SUM(json_extract(s.body, '$.visual') = ''), 0) AS undescribed
+                    FROM videos v LEFT JOIN segments s ON s.video_id = v.id
+                    GROUP BY v.id ORDER BY v.created DESC""")
+            ]
 
     def put_segment(self, segment):
         with self.connect() as db:
@@ -76,6 +88,57 @@ class Store:
         with self.connect() as db:
             db.execute("DELETE FROM segments")
             db.execute("DELETE FROM videos")
+            db.execute("DELETE FROM answers")
+
+    def delete_video(self, vid):
+        """Remove one video, its segments and every saved answer that drew on it."""
+        with self.connect() as db:
+            db.execute("DELETE FROM segments WHERE video_id=?", (vid,))
+            db.execute("DELETE FROM videos WHERE id=?", (vid,))
+            db.execute(
+                "DELETE FROM answers WHERE EXISTS "
+                "(SELECT 1 FROM json_each(answers.video_ids) WHERE value=?)",
+                (vid,),
+            )
+
+    def save_answer(self, request, response):
+        with self.connect() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO answers VALUES (?,?,?,?,?,?,?)",
+                (
+                    response.trace_id,
+                    request.question,
+                    json.dumps(request.video_ids),
+                    request.variant,
+                    request.previous_id,
+                    response.model_dump_json(),
+                    time.time(),
+                ),
+            )
+
+    @staticmethod
+    def _answer(row):
+        return {
+            **dict(row),
+            "video_ids": json.loads(row["video_ids"]),
+            "body": json.loads(row["body"]),
+        }
+
+    def answers(self, limit=50):
+        with self.connect() as db:
+            rows = db.execute("SELECT * FROM answers ORDER BY created DESC LIMIT ?", (limit,))
+            return [self._answer(r) for r in rows]
+
+    def answer(self, answer_id):
+        with self.connect() as db:
+            row = db.execute("SELECT * FROM answers WHERE id=?", (answer_id,)).fetchone()
+        if not row:
+            raise FrameCiteError("not_found", "Answer not found", 404)
+        return self._answer(row)
+
+    def delete_answer(self, answer_id):
+        with self.connect() as db:
+            db.execute("DELETE FROM answers WHERE id=?", (answer_id,))
 
     def segments(self, video_ids):
         if not video_ids:
@@ -138,6 +201,10 @@ class Trace:
         self.path = settings.data_dir / "traces" / (self.id + ".jsonl")
         self.started = time.monotonic()
         self.calls = 0
+        # Set by a caller that stopped waiting; checked before every tool and paid call.
+        self.cancelled = False
+        self.listener = None
+        self.lock = threading.Lock()
         self.input_tokens = 0
         self.output_tokens = 0
         self.cost = 0.0
@@ -164,7 +231,8 @@ class Trace:
         )
 
     def write(self, event, **values):
-        with self.path.open("a", encoding="utf-8") as f:
+        self.notify(event, **values)
+        with self.lock, self.path.open("a", encoding="utf-8") as f:
             f.write(
                 json.dumps(
                     {"event": event, "elapsed": time.monotonic() - self.started, **values},
@@ -172,6 +240,11 @@ class Trace:
                 )
                 + "\n"
             )
+
+    def notify(self, event, **values):
+        """Report live progress without persisting it."""
+        if self.listener:
+            self.listener(event, values)
 
     def usage(self):
         return {

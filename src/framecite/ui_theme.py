@@ -70,6 +70,8 @@ CSS = """
 .gradio-container {max-width: 1240px !important; margin: auto; padding: 28px 32px 40px !important;}
 .fc-hero {background: #102c32; color: #f1faf9; border: 1px solid #21464c;
     border-radius: 24px; padding: 28px 36px 36px; overflow: hidden;}
+.fc-hero .fc-brand>span:nth-child(2) {color:#fff;}
+.fc-hero .fc-visual-top span {color:#b5cdce;}
 .fc-brand {display:flex; align-items:center; gap:12px; font-size:22px; font-weight:750; letter-spacing:-.5px;}
 .fc-logo {display:grid; place-items:center; width:34px; height:34px; border-radius:10px;
     background:#91e1c4; color:#102c32; font-size:16px;}

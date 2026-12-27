@@ -82,3 +82,21 @@ No GPU throughput, GPU memory benchmark, or speedup is claimed. These checks mad
 no hosted inference calls and used cached model weights plus synthetic speech.
 The existing CPU environment and private `.env` were preserved. See
 [GPU setup and troubleshooting](GPU.md) before enabling explicit CUDA locally.
+
+## Workspace, v0.2 (2026-12-27)
+
+Checked on Linux, Python 3.13, CPU, with headless Chromium 161.
+
+| Check | Result |
+|---|---|
+| Ruff lint and formatting; CPU tests | Passed; 105 tests |
+| `framecite serve` without an API key | Upload, real Whisper transcription and real BGE/BM25 moment search worked in the browser |
+| Browser flow with a scripted model | Upload, captions, chapters, streamed answer, citation seeking, follow-up, stop, history, copy, delete |
+| Quote verification | An invented quote was removed; a real one opened at its transcript cue |
+| Desktop, dark theme and 390 px mobile layouts | Inspected |
+| Video format the browser cannot play (ProRes MOV) | Citations played as converted clips |
+| Real YouTube and direct HTTPS downloads on an IPv4-only network | Passed after two fixes: FFmpeg path resolution and trying every validated address |
+| Wheel contents | Web interface files included |
+| Hosted model, GPU, Docker and Windows | Not run for this version |
+
+No answer-quality claim is made: the model responses in these checks were scripted.
