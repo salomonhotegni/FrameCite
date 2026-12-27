@@ -10,7 +10,7 @@ from .schema import FrameCiteError
 
 class LibraryAccess:
     def __init__(self):
-        self.lock = threading.Lock()
+        self.lock = threading.Condition()
         self.users = 0
         self.cleaning = False
 
@@ -25,15 +25,21 @@ class LibraryAccess:
         finally:
             with self.lock:
                 self.users -= 1
+                self.lock.notify_all()
 
     @contextmanager
-    def exclusive(self):
+    def exclusive(self, patience=1.5):
+        """Block new requests, then let brief ones (polling, thumbnails) finish."""
+        busy = FrameCiteError(
+            "library_busy", "Wait for active video requests to finish, then try again", 409
+        )
         with self.lock:
-            if self.cleaning or self.users:
-                raise FrameCiteError(
-                    "library_busy", "Wait for active video requests to finish, then try again", 409
-                )
+            if self.cleaning:
+                raise busy
             self.cleaning = True
+            if not self.lock.wait_for(lambda: not self.users, timeout=patience):
+                self.cleaning = False
+                raise busy
         try:
             yield
         finally:
@@ -47,10 +53,11 @@ class LibraryMiddleware:
 
     async def __call__(self, scope, receive, send):
         path = scope.get("path", "").rstrip("/")
-        protected = (
-            path == "/ask" or path == "/videos" or path.startswith(("/videos/", "/segments/"))
+        protected = path in {"/ask", "/ask/stream", "/search", "/videos"} or path.startswith(
+            ("/videos/", "/segments/")
         )
-        cleanup = path == "/videos" and scope.get("method") == "DELETE"
+        # Deletions take exclusive access themselves.
+        cleanup = scope.get("method") == "DELETE"
         if scope["type"] != "http" or not protected or cleanup:
             return await self.app(scope, receive, send)
         try:
@@ -62,14 +69,14 @@ class LibraryMiddleware:
             )(scope, receive, send)
 
 
-def clear_library(settings, store, retriever, ingestor, access):
+def clear_library(settings, store, retriever, ingestor, access, only=None):
+    """Delete every video, or just the one named by `only`."""
     with access.exclusive(), ingestor.lock:
-        videos = store.videos()
-        if ingestor.pending or any(
-            v["state"] not in {"ready", "failed", "deleting"} for v in videos
-        ):
+        videos = store.videos() if only is None else [store.video(only)]
+        pending = ingestor.pending if only is None else ingestor.pending & {only}
+        if pending or any(v["state"] not in {"ready", "failed", "deleting"} for v in videos):
             raise FrameCiteError(
-                "library_busy", "Wait for video ingestion to finish, then try again", 409
+                "library_busy", "Cancel or wait for video processing, then try again", 409
             )
         configured_root = settings.data_dir / "videos"
         if configured_root.is_symlink() or configured_root.is_junction():
@@ -91,11 +98,17 @@ def clear_library(settings, store, retriever, ingestor, access):
         for video in videos:
             store.update_video(video["id"], state="deleting")
         try:
-            retriever.clear()
+            if only is None:
+                retriever.clear()
+            else:
+                retriever.remove(only)
             for target in targets:
                 if target.exists():
                     shutil.rmtree(target)
-            store.clear_videos()
+            if only is None:
+                store.clear_videos()
+            else:
+                store.delete_video(only)
         except (OSError, RuntimeError) as exc:
             raise FrameCiteError(
                 "cleanup_failed",
@@ -104,5 +117,7 @@ def clear_library(settings, store, retriever, ingestor, access):
             ) from exc
         return {
             "deleted_videos": len(videos),
-            "message": "Library cleared. Spending history retained.",
+            "message": "Library cleared. Spending history retained."
+            if only is None
+            else "Video deleted. Spending history retained.",
         }

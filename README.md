@@ -2,7 +2,9 @@
 
 [![CPU checks](https://github.com/salomonhotegni/FrameCite/actions/workflows/ci.yml/badge.svg)](https://github.com/salomonhotegni/FrameCite/actions/workflows/ci.yml)
 
-[![demo](assets/framecite_display.png)](assets/framecite_display.png)
+[![The FrameCite workspace in dark mode: a YouTube video playing above a filmstrip timeline with numbered pins, its transcript below, and an answer whose evidence cards match the pins](assets/framecite_display.png)](assets/framecite_display.png)
+
+*A real answer about a YouTube video, written by GPT-4.1 mini. Video: [What's an algorithm?](https://www.youtube.com/watch?v=6hfOvs8pY1k) by David J. Malan, TED-Ed.*
 
 A video knowledge agent that searches spoken explanations and visual descriptions,
 inspects original frames, and returns claims with playable timestamp citations.
@@ -37,12 +39,32 @@ Copy-Item .env.example .env
 Open **http://127.0.0.1:8000**. API documentation: **/docs**.
 The first ingestion downloads BGE-small and, when needed, the small.en speech model.
 Supplied English SRT/VTT subtitles avoid speech-model download and transcription time.
-Select a video and optional subtitles, then click **Upload video**, or paste a link and click **Add video link**. Pop-up notifications guide each next step. Click **Refresh library** to see processing progress; the open app also checks every five seconds. When processing finishes, a notification directs you to **Ask**: select your ready video, enter a question, and click **Find evidence**. Completion and failure alerts appear once per transition in each browser session; existing ready videos are not announced on page load. Your video selection is preserved during refreshes.
-The status table shows failures and supports retry by video ID.
-Use **Clean up library** in the Library tab, then **Delete all videos**, to remove all
-library media, transcripts, frames, cached clips and search entries. Cancel leaves the
-library untouched. Cleanup waits for you to finish active requests and ingestion;
-it preserves the spending ledger, traces, API configuration and downloaded model cache.
+
+### Using the workspace
+
+1. **Add a video.** Choose or drop a file, or paste a link. You can cancel processing at any
+   time; **Retry** continues from the work already completed.
+2. **Find a moment.** Search every ready video from the top bar (press `/`). Search runs
+   locally, needs no API key and costs nothing.
+3. **Ask.** Questions are about the open video unless you choose others under **About**. You see
+   each search and the frames it looked at as it happens, and can stop at any point. Every claim
+   comes with its evidence: the frame, the time and, for speech, the exact words. Click it to play
+   that moment. Cards are numbered to match the pins on the player's filmstrip, and quoted words
+   are highlighted in the transcript.
+   Follow-up questions keep the context, and conversations are saved under **History**.
+4. **Get chapters.** **Create chapters** writes a summary that covers the full video, using one
+   model call (two if the first needs correcting). Chapters then divide the player's timeline.
+
+Shortcuts include `Space` to play, `N` and `P` to step through cited moments, and `A` to ask.
+The keyboard button in the top bar lists them all. The workspace takes its colours from the
+video you are watching, and works on phones and in dark mode.
+
+**No API key?** FrameCite still transcribes videos and searches what was said. Add a key later
+and choose **Describe what's on screen** to include visuals.
+
+The original Gradio interface remains available at **/classic**, including **Clean up library**,
+which deletes every video at once. Deleting videos also deletes saved answers that used them. It
+preserves the spending ledger, traces, API configuration and downloaded models.
 
 ## Docker
 
@@ -65,7 +87,7 @@ Open `http://127.0.0.1:8010`. Docker uses a separate persistent library; it does
 import the local `runtime` folder. Use `docker compose stop` to stop the container
 without removing its data.
 
-One service hosts FastAPI, Gradio, an ingestion worker, SQLite and embedded Qdrant.
+One service hosts FastAPI, the web interface, an ingestion worker, SQLite and embedded Qdrant.
 Persistent volumes retain videos, downloaded models, indexes, traces and accounting.
 Run one application process: embedded Qdrant is intentionally not shared across workers.
 The image installs the pinned CPU-only PyTorch build from the official PyTorch index,
@@ -79,7 +101,8 @@ from application code, so later source changes rebuild faster.
 2. Enforce 500 MB, one hour, supported containers, and maximum 4K input.
 3. Read subtitles, or transcribe English audio locally with faster-whisper (CPU int8 by default; optional CUDA).
 4. Create 30-second windows with five-second overlap, preserving media timestamps.
-5. Describe four sampled frames per window using the selected hosted vision model.
+5. Describe four sampled frames per window using the selected hosted vision model, four
+   windows at a time (`FRAMECITE_CAPTION_WORKERS`). Optional: skip it for speech only.
 6. Index transcript and visual descriptions using BGE-small, Qdrant and BM25.
 7. The LangGraph agent searches, inspects up to three intervals with eight frames each,
    and submits a typed answer. Citations must name evidence actually returned to it.
@@ -87,6 +110,9 @@ from application code, so later source changes rebuild faster.
 Images are sampled frames, not native video input. Fast motion, tiny board writing,
 silent transitions and material between samples can be missed. Generated descriptions
 aid retrieval; they are not proof. Source citations validate provenance, not semantic truth.
+Quotes are checked word for word against the transcript and pinned to the time they were spoken;
+an altered quote is replaced by the sentence
+that was really said, or removed if too little of it matches. The transcript itself can contain recognition errors.
 
 ## Interfaces
 
@@ -96,8 +122,17 @@ aid retrieval; they are not proof. Source citations validate provenance, not sem
 | `POST /videos/link` | JSON `{"url":"https://…"}`; returns job/video ID |
 | `GET /videos`, `GET /videos/{id}` | Library, progress and error state |
 | `DELETE /videos?confirm=true` | Clear library media and indexes; preserves spending history; returns 409 while busy |
+| `DELETE /videos/{id}` | Delete one video and the saved answers that used it |
+| `POST /videos/{id}/cancel` | Stop processing before the next paid call |
 | `POST /videos/{id}/retry` | Resume a failed ingestion using completed captions |
-| `POST /ask` | `question`, `video_ids`, and `variant` |
+| `POST /videos/{id}/visuals` | Add visual descriptions to a speech-only video |
+| `GET /videos/{id}/media`, `/poster`, `/filmstrip`, `/segments` | Seekable original, still image, timeline frames, indexed windows |
+| `GET /videos/{id}/transcript?format=` | Transcript as `json`, `txt`, `srt` or `vtt` |
+| `GET`, `POST /videos/{id}/overview` | Read or generate the summary and chapters |
+| `POST /search` | Find moments with `query` and optional `video_ids`; no paid calls |
+| `POST /ask` | `question`, `video_ids`, `variant`, and optional `previous_id` for follow-ups |
+| `POST /ask/stream` | The same request as server-sent `progress` events, then `answer` or `error` |
+| `GET /answers`, `GET`/`DELETE /answers/{id}` | Saved answers |
 | `GET /segments/{id}/clip` | Play a validated evidence interval |
 | `GET /segments/{id}/frames/{index}` | View an inspected frame |
 | `GET /traces/{id}` | Local execution trace |
@@ -124,7 +159,7 @@ the default model becomes `claude-haiku-4-5-20251001`. Leave model/pricing overr
 commented to use the selected provider defaults. Restart after changing `.env`.
 The OpenAI adapter sends images in tool outputs, disables stored Responses, and uses
 the default processing tier. Application-side validation is shared by both adapters.
-No provider SDK retries.
+No provider SDK retries. During ingestion, a rate-limited caption is retried up to three times.
 At most two searches, three inspections, eight model attempts and one repair per answer;
 120-second API deadline. Each ingestion caption has its own bounded call and trace.
 After three inspections, the agent is required to finish its answer using the evidence
@@ -133,8 +168,9 @@ summaries may be partial when the inspected intervals do not cover the full time
 
 The SQLite ledger reserves estimated maximum cost before every generation request,
 including ingestion, using provider token counting, output limits, configured USD prices,
-EUR conversion and a safety margin. Successful calls reconcile usage. Uncertain failures
-retain the reservation. Restarting preserves reservations. Do not delete runtime data to
+EUR conversion and a safety margin. Successful calls reconcile usage. Requests the provider
+clearly refused (such as an invalid key or a rate limit) release their reservation; uncertain
+failures retain it. Restarting preserves reservations. Do not delete runtime data to
 reset spending. This is an application ledger, not a provider-account billing limit;
 keep pricing/conversion current and configure a provider-side spending limit as well.
 No paid requests run during tests. A complete ingestion requires an API key.
@@ -156,7 +192,8 @@ All downloader connections pass through a local egress proxy. It rejects nonpubl
 addresses and non-443 connections, and connects to a validated numeric IP to prevent
 DNS rebinding. Redirect destinations are checked on their own connections. HTTP redirects
 are rejected. The app has no authentication and is bound to loopback for personal use;
-do not expose it publicly as a multiuser service. URLs and transcripts persist locally.
+do not expose it publicly as a multiuser service. Browser requests that other websites try to
+send to it are refused. URLs and transcripts persist locally.
 Ingest only material you are entitled to process.
 
 ## Reproducible evaluation
@@ -181,7 +218,8 @@ provider responses; those are software checks, not a model benchmark.
 
 ## License and attribution
 
-Original code: MIT. Source video licensing is separate. The suggested MIT OCW corpus
+Original code: MIT. The bundled Schibsted Grotesk and Newsreader fonts are under the
+[SIL Open Font License 1.1](src/framecite/web/FONT-LICENSES.txt). Source video licensing is separate. The suggested MIT OCW corpus
 uses CC BY-NC-SA 4.0, subject to source-specific notices. Retain attribution and applicable
 terms for media, subtitles and derivatives; do not relicense them under MIT.
 Workshop files, original datasets, private keys and runtime media are not included.

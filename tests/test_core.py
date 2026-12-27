@@ -44,6 +44,18 @@ def test_actual_timestamps_and_playable_clip(video, settings, tmp_path):
     assert probe(clip, settings) == pytest.approx(1.8, abs=0.15)
 
 
+def test_inspecting_again_does_not_corrupt_a_frame_being_sent(video, tmp_path):
+    _, _, path = video
+    folder = tmp_path / "frames"
+    folder.mkdir()
+    previous = b"previous frame" * 10_000
+    (folder / "0.jpg").write_bytes(previous)
+    with (folder / "0.jpg").open("rb") as sending:
+        frames(path, 1, 2.8, folder, count=2)
+        assert sending.read() == previous
+    assert sorted(f.name for f in folder.iterdir()) == ["0.jpg", "1.jpg"]
+
+
 def test_subtitle_mapping(tmp_path):
     path = tmp_path / "test.vtt"
     path.write_text("WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nAn <b>array</b>.\n", encoding="utf-8")

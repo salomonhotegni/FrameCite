@@ -4,6 +4,9 @@ FastAPI accepts uploads and links, writes job input under an opaque video ID, an
 one ingestion worker. SQLite records transitions: queued → downloading (links only) →
 transcribing → captioning → indexing → ready, or failed. Startup requeues unfinished jobs;
 retry reuses completed transcript and segment captions. Qdrant upserts use stable IDs.
+Windows are captioned concurrently (four by default). A failure or cancellation stops new paid
+calls, and finished windows are kept. Speech-only videos store empty descriptions, which
+can be filled in later without repeating transcription.
 
 PyAV probes supported local containers and extracts frames by actual presentation time.
 Frame timestamps are normalized against the video stream start. FFmpeg creates cached
@@ -38,6 +41,27 @@ budget ledger; ambiguous provider failures keep their reservations.
 Traces contain tools, evidence IDs, times, model configuration and usage. Request bodies
 sent to the provider (base64 frames) are not logged. Trace answer text and search queries
 may contain user content, so traces are local artifacts, not public telemetry.
+
+The workspace in `src/framecite/web` is plain HTML, CSS and JavaScript modules with no build
+step, served under a restrictive content security policy. Nothing loads from other sites: the two
+open-licensed font families and the icons are bundled. `app.js` starts the page; `library.js`,
+`player.js`, `details.js` and `ask.js` each own one area and share `state.js`.
+`glow.js` lights the page from the poster and the playing frame; it changes only hue and a blurred
+backdrop, so text contrast stays within a tested range. Posters and filmstrips are made on first
+request and kept beside the video. All titles,
+transcripts and model output are inserted as text, never markup. The browser revalidates these files
+on every load, so an upgrade never mixes old and new modules. Frames are replaced in one step
+because a page can be loading one while another question inspects the same section. The Gradio interface is mounted
+at `/classic`. `/ask/stream` relays trace events as progress; when the client disconnects, the
+agent stops before its next tool or paid call.
+
+Claims may carry a transcript quote. `transcript.py` matches it word for word inside the cited
+interval and attaches the cue time. The text shown always comes from the transcript, not the model:
+if at least six consecutive words match, they are widened to their sentence (`quote_corrected` in
+the trace), and otherwise the quote is removed (`quote_rejected`). The model must fill in the quote
+before it writes each claim, so claims start from the evidence.
+Follow-up questions include up to three earlier turns as context that cannot be cited. Overviews
+read text from every window in one bounded call and are labelled as generated, not inspected.
 
 Deliberate limits: one application process, one ingestion worker, no cloud telemetry,
 no arbitrary tool execution, no streaming video, no identity tracking, no graph database.

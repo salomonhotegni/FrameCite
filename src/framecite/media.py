@@ -3,14 +3,16 @@ import math
 import re
 import shutil
 import subprocess
+import uuid
 
 from .hardware import LocalRuntime
 from .schema import Cue, FrameCiteError
 
 
 def binary(settings):
-    if shutil.which(settings.ffmpeg):
-        return settings.ffmpeg
+    # Resolve to a full path: yt-dlp treats a bare name as a location that does not exist.
+    if found := shutil.which(settings.ffmpeg):
+        return found
     try:
         import imageio_ffmpeg
 
@@ -67,6 +69,20 @@ def windows(duration, length=30.0, overlap=5.0):
         start += length - overlap
 
 
+def _save_whole(picture, dest):
+    """Replace a frame in one step, as the browser may be loading the previous copy."""
+    temp = dest.with_name(f"{dest.stem}-{uuid.uuid4().hex}.tmp")
+    try:
+        picture.save(temp, format="JPEG", quality=85)
+        temp.replace(dest)
+    except PermissionError:
+        # Windows cannot replace an open file. The open copy shows the same moment.
+        if not dest.is_file():
+            raise
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def frames(path, start, end, output, count=8):
     """Decode actual presentation timestamps, including variable frame-rate media."""
     import av
@@ -90,7 +106,7 @@ def frames(path, start, end, output, count=8):
                 picture = frame.to_image()
                 picture.thumbnail((1280, 720))
                 dest = output / f"{len(result)}.jpg"
-                picture.save(dest, quality=85)
+                _save_whole(picture, dest)
                 result.append({"path": str(dest), "time": timestamp})
                 break
     if not result:
@@ -105,9 +121,21 @@ def subtitles(path, duration):
         webvtt.from_srt(str(path)) if path.suffix.lower() == ".srt" else webvtt.read(str(path))
     )
     cues = []
+    shown, shown_until = [], 0.0
     for caption in captions:
         start, end = float(caption.start_in_seconds), min(float(caption.end_in_seconds), duration)
-        text = html.unescape(re.sub(r"<[^>]+>", "", caption.text)).strip()
+        lines = html.unescape(re.sub(r"<[^>]+>", "", caption.text)).splitlines()
+        lines = [line.strip() for line in lines if line.strip()]
+        # YouTube's automatic captions scroll: each cue repeats the line already on screen.
+        fresh = lines
+        if start - shown_until <= 0.1:
+            keep = next(
+                (n for n in range(min(len(shown), len(lines)), 0, -1) if shown[-n:] == lines[:n]), 0
+            )
+            fresh = lines[keep:]
+        if lines:
+            shown, shown_until = lines, end
+        text = "\n".join(fresh)
         if start < end and text and (not cues or cues[-1].text != text):
             cues.append(Cue(start=start, end=end, text=text))
     if not cues:
@@ -115,7 +143,7 @@ def subtitles(path, duration):
     return cues
 
 
-def transcribe(path, settings, trace=None):
+def transcribe(path, settings, trace=None, tick=None):
     import av
 
     with av.open(str(path), options={"protocol_whitelist": "file"}) as container:
@@ -133,13 +161,15 @@ def transcribe(path, settings, trace=None):
             compute_type=plan.precision,
         )
         try:
-            chunks, _ = model.transcribe(str(path), language="en", beam_size=1, vad_filter=True)
+            chunks, info = model.transcribe(str(path), language="en", beam_size=1, vad_filter=True)
             # Consume the lazy generator here so CUDA failures also trigger fallback.
-            return [
-                Cue(start=s.start, end=s.end, text=s.text.strip())
-                for s in chunks
-                if s.end > s.start and s.text.strip()
-            ]
+            cues = []
+            for s in chunks:
+                if s.end > s.start and s.text.strip():
+                    cues.append(Cue(start=s.start, end=s.end, text=s.text.strip()))
+                if tick:
+                    tick(min(1.0, s.end / info.duration) if info.duration else None)
+            return cues
         finally:
             del model
 
@@ -147,6 +177,54 @@ def transcribe(path, settings, trace=None):
     if trace:
         trace.write("local_inference", component="whisper", **runtime.status())
     return result
+
+
+def poster(path, duration, dest):
+    """A small still from early in the video, skipping likely fade-ins."""
+    from PIL import Image
+
+    if not dest.exists():
+        folder = dest.with_suffix("")
+        start = min(duration * 0.1, 30)
+        sampled = frames(path, start, min(start + 5, duration), folder, count=1)
+        with Image.open(sampled[0]["path"]) as picture:
+            picture.thumbnail((480, 480))
+            temp = dest.with_suffix(".tmp")
+            picture.save(temp, format="JPEG", quality=80)
+        shutil.rmtree(folder)
+        temp.replace(dest)
+    return dest
+
+
+def filmstrip(path, duration, dest, count=12):
+    """One wide image of evenly spaced frames, used as the player's timeline."""
+    import av
+    from PIL import Image, ImageOps
+
+    if dest.exists():
+        return dest
+    strip = Image.new("RGB", (160 * count, 90))
+    picture = None
+    with av.open(str(path), options={"protocol_whitelist": "file"}) as container:
+        stream = container.streams.video[0]
+        origin = float((stream.start_time or 0) * stream.time_base)
+        # Long videos use the nearest keyframe, which avoids decoding everything between them.
+        nearest = duration > 180
+        if nearest:
+            stream.codec_context.skip_frame = "NONKEY"
+        for i in range(count):
+            target = duration * (i + 0.5) / count
+            container.seek(int((target + origin) / stream.time_base), stream=stream, backward=True)
+            for frame in container.decode(stream):
+                picture = frame
+                if nearest or (frame.time or 0) - origin >= target:
+                    break
+            if picture is not None:
+                strip.paste(ImageOps.fit(picture.to_image(), (160, 90)), (160 * i, 0))
+    if picture is None:
+        raise FrameCiteError("no_frames", "No decodable frames in this video", 422)
+    _save_whole(strip, dest)
+    return dest
 
 
 def make_clip(path, start, end, dest, settings):

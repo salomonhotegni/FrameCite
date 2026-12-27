@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     max_duration: float = Field(default=3600, gt=0, le=3600)
     ffmpeg: str = "ffmpeg"
     ffprobe: str = "ffprobe"
+    # Concurrent hosted visual descriptions per video. Affects speed, not results.
+    caption_workers: int = Field(default=4, ge=1, le=16)
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_revision: str = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
     whisper_model: str = "small.en"
@@ -64,7 +66,10 @@ class Settings(BaseSettings):
             (self.data_dir / name).mkdir(parents=True, exist_ok=True)
 
     def evaluation_config(self):
-        return self.model_dump(mode="json", exclude={"data_dir", "ffmpeg", "ffprobe", "api_key"})
+        return self.model_dump(
+            mode="json",
+            exclude={"data_dir", "ffmpeg", "ffprobe", "api_key", "caption_workers"},
+        )
 
     def fingerprint(self):
         import hashlib

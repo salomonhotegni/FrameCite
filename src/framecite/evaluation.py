@@ -114,6 +114,7 @@ def run(cases_path, frozen_path, output, base_url):
                         "question": case.question,
                         "video_ids": case.video_ids,
                         "variant": variant,
+                        "save": False,
                     },
                 )
                 record = {

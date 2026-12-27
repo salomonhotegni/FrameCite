@@ -82,3 +82,29 @@ No GPU throughput, GPU memory benchmark, or speedup is claimed. These checks mad
 no hosted inference calls and used cached model weights plus synthetic speech.
 The existing CPU environment and private `.env` were preserved. See
 [GPU setup and troubleshooting](GPU.md) before enabling explicit CUDA locally.
+
+## Workspace, v0.2 (2026-12-27)
+
+Checked on Linux, Python 3.13, CPU, with headless Chromium 161 and Firefox 162.
+
+| Check | Result |
+|---|---|
+| Ruff lint and formatting; CPU tests | Passed; 112 tests |
+| `framecite serve` without an API key | Upload, real Whisper transcription and real BGE/BM25 moment search worked in the browser |
+| Browser flow with a scripted model | Upload, captions, chapters, streamed answer, citation seeking, follow-up, stop, history, copy, delete |
+| Quote verification | An invented quote was removed; a real one opened at its transcript cue |
+| Firefox | Asking, evidence cards, citation seeking and icons |
+| Two browsers asking about the same section at once | Exposed a frame sent while being rewritten; fixed, with a regression test |
+| 40-minute transcript (600 cues) | Followed playback without noticeable work per update |
+| Server stopped while the page was open | The page said so |
+| Desktop, dark theme and 390 px mobile layouts | Inspected |
+| Text contrast over all-black, white and saturated videos | At least 4.6:1 in seven sampled places, light and dark |
+| Video format the browser cannot play (ProRes MOV) | Citations played as converted clips |
+| Real YouTube and direct HTTPS downloads on an IPv4-only network | Passed after two fixes: FFmpeg path resolution and trying every validated address |
+| Intermittent YouTube refusals (HTTP 403) | 12 of 12 real downloads finished; two needed fresh links |
+| Wheel contents | Web interface files included |
+| Hosted model (GPT-4.1 mini) on a YouTube video | Two questions on transcripts alone: verified quotes on 0 of 9 claims before the quote changes, 6 of 6 after. Three more with frame inspection: 4 of 5 claims, the other being purely visual. Results vary between runs: with frame inspection, the earlier code kept no quotes in two runs and all three in a third. About EUR 0.10 for the five test questions |
+| GPU and Docker | Not run for this version |
+| Windows | Automated tests only, in CI |
+
+No answer-quality claim is made: apart from that small run, the model responses in these checks were scripted.

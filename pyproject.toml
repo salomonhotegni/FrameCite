@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "framecite"
-version = "0.1.0"
+version = "0.2.0"
 description = "A video knowledge agent with inspectable timestamped evidence"
 requires-python = ">=3.13,<3.14"
 license = "MIT"
@@ -25,6 +25,9 @@ framecite = "framecite.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+framecite = ["web/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

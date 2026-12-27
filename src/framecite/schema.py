@@ -27,8 +27,30 @@ class Segment(Cue):
 
 
 class Claim(StrictModel):
-    text: str = Field(min_length=1, max_length=2000)
+    # The quote precedes the claim so the model starts from the evidence. It is required in the
+    # schema shown to the model, but leaving it out must not cost a paid repair.
+    model_config = ConfigDict(
+        json_schema_extra=lambda schema: schema.update(required=["segment_ids", "quote", "text"])
+    )
+
     segment_ids: list[str] = Field(min_length=1, max_length=5)
+    quote: str | None = Field(
+        default=None,
+        description="The words spoken in a cited segment that support this claim: one continuous "
+        "excerpt of 5 to 25 words copied exactly from its transcript, without ellipses. "
+        "Null only if the claim rests on frames alone.",
+    )
+    text: str = Field(
+        min_length=1, max_length=2000, description="One claim, in your own words, without quoting."
+    )
+
+
+class CitedClaim(Claim):
+    """A claim after application checks: a quote survives only if found in the transcript."""
+
+    quote_segment_id: str | None = None
+    quote_start: float | None = None
+    quote_end: float | None = None
 
 
 class Answer(StrictModel):
@@ -55,15 +77,19 @@ class Source(StrictModel):
     end: float
     clip_url: str
     frame_urls: list[str]
+    frame_times: list[float] = Field(default_factory=list)
 
 
 class AskRequest(StrictModel):
     question: str = Field(min_length=3, max_length=2000)
     video_ids: list[str] = Field(min_length=1, max_length=20)
     variant: Literal["transcript", "multimodal_rag", "agent"] = "agent"
+    previous_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+    save: bool = True
 
 
 class AskResponse(Answer):
+    claims: list[CitedClaim] = Field(default_factory=list, max_length=12)
     sources: list[Source]
     trace_id: str
     usage: dict
@@ -71,6 +97,13 @@ class AskResponse(Answer):
 
 class LinkRequest(StrictModel):
     url: str = Field(min_length=8, max_length=2048)
+    visuals: bool = True
+
+
+class MomentRequest(StrictModel):
+    query: str = Field(min_length=2, max_length=500)
+    video_ids: list[str] = Field(default_factory=list, max_length=200)
+    limit: int = Field(default=10, ge=1, le=20)
 
 
 class SearchArgs(StrictModel):
