@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FrameCite question check</title>
+<style>
+:root { color-scheme: light dark; --page: light-dark(#eef3f3, #10181a); --card: light-dark(#fff, #1a2527); --ink: light-dark(#12282c, #e8f0f0); --soft: light-dark(#4d6468, #a5b8ba); --line: light-dark(#b9c8ca, #47595c); --pen: #ffcb3d; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
+header select { max-width: min(46ch, 100%); } #count { margin-left: auto; color: var(--soft); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 28px; max-width: 1600px; margin: 0 auto; padding: 20px 24px; align-items: start; }
+#watch { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 10px; height: calc(100vh - 96px); }
+video { display: block; width: 100%; max-height: 46vh; background: #000; border-radius: 10px; }
+#cues { flex: 1; min-height: 120px; overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 6px; }
+#cues button { display: grid; grid-template-columns: 7ch 1fr; gap: 8px; width: 100%; padding: 4px 8px; text-align: left; background: none; border: 0; border-radius: 6px; } #cues button:hover { background: var(--page); } #cues button[aria-current] { background: var(--pen); color: #12282c; }
+#cues small { font-variant-numeric: tabular-nums; } #cues p { margin: 8px; }
+h2 { margin: 26px 0 6px; font-size: 18px; } p { margin: 6px 0; } .soft { color: var(--soft); font-size: 15px; }
+button, input, select, textarea { font: inherit; color: inherit; } input:not([type=checkbox]), select, textarea { padding: 7px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; } textarea { display: block; width: 100%; resize: vertical; }
+button { padding: 6px 13px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; } button.main { background: var(--pen); border-color: var(--pen); color: #12282c; font-weight: 600; } button:disabled { opacity: .5; cursor: default; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; } .row .grow { flex: 1; min-width: 12ch; } .time { width: 9ch; }
+label.tick { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; } #problem { color: light-dark(#a3231b, #ffa69e); font-weight: 600; }
+:focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; } [hidden] { display: none !important; }
+@media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); padding: 16px; } #watch { position: static; order: -1; height: auto; } #cues { flex: none; height: 240px; } header { position: static; } }
+</style>
+<header>
+  <select id="split" aria-label="Question set"><option value="dev">Development questions</option><option value="heldout">Held-out questions</option></select>
+  <button id="previous" type="button">Previous</button><select id="pick" aria-label="Question"></select><button id="next" type="button">Next</button>
+  <span id="count" aria-live="polite"></span><button id="save" type="button" class="main">Download cases.jsonl</button>
+</header>
+<main>
+  <section id="form"></section>
+  <aside id="watch">
+    <select id="lecture" aria-label="Lecture"></select>
+    <video id="player" controls playsinline preload="metadata"></video>
+    <p id="broken" hidden>This video did not load. Is FrameCite running?</p>
+    <div class="row" id="marks"><button id="back" type="button">Back 5 s</button><button id="from" type="button">Mark start</button><button id="to" type="button">Mark end</button><span id="pending" class="soft" aria-live="polite"></span></div>
+    <input id="find" type="search" placeholder="Search all transcripts" aria-label="Search all transcripts">
+    <div id="cues"></div>
+  </aside>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const data = JSON.parse(document.getElementById("data").textContent), { videos, questions } = data;
+const $ = (id) => document.getElementById(id), KEY = `framecite-annotate-${videos.map((v) => v.id).sort().join("-")}`;
+const GUIDE = {
+  spoken: ["Write the facts that the lecturer says aloud, and mark where.", "I heard the lecturer say every fact."],
+  visual: ["Write facts that can only be seen, on the board or a slide, and mark where they are visible.", "The transcript alone does not give these facts."],
+  temporal: ["Write facts about order or change. Mark at least two stages.", "I watched every stage, and the order is right."],
+  cross_video: ["Write facts from at least two lectures and mark each one.", "The answer needs more than one lecture."],
+  absent: ["None of the chosen lectures may answer this question. Search the transcripts for related words and look through the boards.", "I checked every chosen lecture, and none of them answers it."],
+};
+const blank = (q) => ({ question: q.question, video_ids: videos.map((v) => v.id), facts: [""], evidence: [], confirmed: false, checked: false });
+let state = { split: "dev", id: null, work: {} }, pending = null, shown = videos[0].id, stopAt = null, current = null;
+// Work in this browser wins over the file the page was made from, which only fills gaps.
+try { state = JSON.parse(localStorage.getItem(KEY)) || state; } catch { /* Private windows may refuse storage. */ }
+for (const c of data.cases) state.work[c.id] ??= { question: c.question, video_ids: c.video_ids, facts: c.required_facts.length ? c.required_facts : [""], evidence: c.evidence, confirmed: c.reviewed, checked: c.reviewed };
+
+const h = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.flat().filter((c) => c || c === 0)); return node; };
+const time = (s) => { const t = Math.round(s * 10) / 10, whole = Math.floor(t), rest = Math.round((t - whole) * 10), m = Math.floor(whole / 60), sec = String(whole % 60).padStart(2, "0") + (rest ? `.${rest}` : ""); return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}:${sec}` : `${m}:${sec}`; };
+const seconds = (text) => /^(\d+:)?(\d+:)?\d+(\.\d+)?$/.test(text.trim()) ? text.trim().split(":").reduce((sum, part) => sum * 60 + Number(part), 0) : NaN;
+const video = (id) => videos.find((v) => v.id === id), short = (id) => video(id).title.split(":")[0];
+const list = () => questions.filter((q) => q.split === state.split), q = () => questions.find((x) => x.id === state.id);
+const work = (question = q()) => state.work[question.id] ??= blank(question);
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { $("count").textContent = "This browser cannot keep your work. Download it before you close the page."; } };
+// Any edit withdraws the check, so nothing is exported that was changed after it was checked.
+const edit = (change) => { const w = work(); change(w); if (w.checked) { w.checked = false; $("status").textContent = "Changed: check it again."; } keep(); head(); };
+
+function problems(question, w) {
+  const facts = w.facts.map((f) => f.trim()).filter(Boolean), found = [], twin = questions.find((x) => x.id !== question.id && work(x).question.trim().toLowerCase() === w.question.trim().toLowerCase());
+  if (!w.question.trim()) found.push("Write the question.");
+  if (twin) found.push(`The same question is used for ${twin.id}.`);
+  if (!w.video_ids.length) found.push("Choose at least one lecture.");
+  if (question.category !== "absent") {
+    if (!facts.length) found.push("Write at least one fact.");
+    if (!w.evidence.length) found.push("Mark where the facts are shown or said.");
+    for (const [i, e] of w.evidence.entries()) {
+      const name = `Interval ${i + 1}`;
+      if (!(Number.isFinite(e.start) && e.end > e.start)) found.push(`${name} needs an end after its start.`);
+      else if (e.end > video(e.video_id).duration + .1) found.push(`${name} ends after the lecture does.`);
+      else if (e.end - e.start > data.max_seconds) found.push(`${name} is longer than ${data.max_seconds} seconds. Split it, or keep the part that shows the fact.`);
+      if (!w.video_ids.includes(e.video_id)) found.push(`${name} is in a lecture that is not chosen.`);
+    }
+    if (question.category === "temporal" && w.evidence.length < 2) found.push("Mark at least two stages.");
+    if (question.category === "cross_video" && new Set(w.evidence.map((e) => e.video_id)).size < 2) found.push("Mark evidence in at least two lectures.");
+  }
+  if (!w.confirmed) found.push("Tick the statement above the button.");
+  return found;
+}
+
+function head() {
+  const all = list(), at = all.findIndex((x) => x.id === state.id), done = all.filter((x) => state.work[x.id]?.checked).length;
+  $("split").value = state.split;
+  $("pick").replaceChildren(...all.map((x) => h("option", { value: x.id, selected: x.id === state.id }, `${state.work[x.id]?.checked ? "✓ " : ""}${x.id.replace(/^\w+?-/, "").replaceAll("_", " ")}: ${work(x).question}`)));
+  $("previous").disabled = at <= 0; $("next").disabled = at === all.length - 1;
+  $("count").textContent = `${done} of ${all.length} checked`;
+  $("save").disabled = !questions.some((x) => state.work[x.id]?.checked);
+}
+function interval(e, i) {
+  const field = (key, name) => h("input", { className: "time", value: Number.isFinite(e[key]) ? time(e[key]) : "", ariaLabel: `${name} of interval ${i + 1}`, onchange: (ev) => { const t = seconds(ev.target.value); edit((w) => { w.evidence[i][key] = Number.isNaN(t) ? null : t; }); draw(); } });
+  return h("div", { className: "row" }, h("span", {}, short(e.video_id)), field("start", "Start"), "to", field("end", "End"),
+    h("button", { type: "button", onclick: () => play(e.video_id, e.start || 0, e.end) }, "Play"), h("button", { type: "button", ariaLabel: `Remove interval ${i + 1}`, onclick: () => { edit((w) => w.evidence.splice(i, 1)); draw(); } }, "Remove"));
+}
+function draw() {
+  const question = q(), w = work(), [guide, confirm] = GUIDE[question.category], absent = question.category === "absent";
+  const facts = () => w.facts.map((fact, i) => h("div", { className: "row" }, h("input", { className: "grow", value: fact, ariaLabel: `Fact ${i + 1}`, placeholder: "One fact a correct answer must state", oninput: (e) => edit(() => { w.facts[i] = e.target.value; }) }),
+    w.facts.length > 1 && h("button", { type: "button", ariaLabel: `Remove fact ${i + 1}`, onclick: () => { edit(() => w.facts.splice(i, 1)); draw(); } }, "Remove")));
+  $("form").replaceChildren(
+    h("p", { className: "soft" }, `${question.category[0].toUpperCase()}${question.category.slice(1).replace("_", "-")} question. ${guide}`),
+    h("p", { className: "soft" }, "Work from the lectures alone. Do not ask FrameCite, or another AI, for the answer."),
+    h("h2", {}, "Question"), h("textarea", { id: "question", rows: 2, value: w.question, ariaLabel: "Question", oninput: (e) => edit(() => { w.question = e.target.value; }) }),
+    h("p", { className: "soft" }, "If the lectures do not fit this question, write another of the same type."),
+    h("h2", {}, "Lectures to ask about"), ...videos.map((v) => h("label", { className: "tick" }, h("input", { type: "checkbox", checked: w.video_ids.includes(v.id), onchange: (e) => edit(() => { w.video_ids = videos.map((x) => x.id).filter((id) => (id === v.id ? e.target.checked : w.video_ids.includes(id))); }) }), v.title)),
+    ...(absent ? [] : [
+      h("h2", {}, "Facts"), ...facts(), h("button", { type: "button", onclick: () => { edit(() => w.facts.push("")); draw(); $("form").querySelector(`[aria-label="Fact ${w.facts.length}"]`).focus(); } }, "Add a fact"),
+      h("h2", {}, "Where it is shown or said"), h("p", { className: "soft" }, `Play the lecture and use Mark start and Mark end. Keep each interval within ${data.max_seconds} seconds.`), ...w.evidence.map(interval)]),
+    h("h2", {}, "Finish"), h("label", { className: "tick" }, h("input", { type: "checkbox", id: "confirm", checked: w.confirmed, onchange: (e) => edit(() => { w.confirmed = e.target.checked; }) }), confirm),
+    h("div", { id: "problem", role: "alert" }),
+    h("div", { className: "row" }, h("button", { type: "button", className: "main", onclick: finish }, "Mark as checked"), h("span", { id: "status", className: "soft", role: "status" }, w.checked ? "Checked" : "")));
+  $("marks").querySelectorAll("#from, #to").forEach((b) => { b.disabled = absent; });
+  head();
+}
+function finish() {
+  const w = work(), found = problems(q(), w);
+  $("problem").replaceChildren(...found.map((text) => h("p", {}, text)));
+  if (found.length) return;
+  w.checked = true; keep();
+  const all = list(), at = all.findIndex((x) => x.id === state.id), after = [...all.slice(at + 1), ...all.slice(0, at)].find((x) => !state.work[x.id]?.checked);
+  if (after) go(after.id); else { draw(); $("status").textContent = "Every question in this set is checked. Download the file."; }
+}
+function go(id) { state.id = id; pending = null; $("pending").textContent = ""; keep(); draw(); scrollTo(0, 0); }
+
+function open(id) {
+  if (shown !== id || !$("player").getAttribute("src")) { shown = id; pending = null; $("pending").textContent = ""; $("broken").hidden = true; $("player").src = `${data.api}/videos/${id}/media`; if (!$("find").value.trim()) cues(); }
+  $("lecture").value = id;
+}
+function play(id, at, end = null) {
+  open(id); const player = $("player"), start = () => { player.currentTime = at; stopAt = end; player.play().catch(() => {}); };
+  if (player.readyState) start(); else player.addEventListener("loadedmetadata", start, { once: true });
+}
+const cue = (id, [start, text], label = "") => h("button", { type: "button", onclick: () => play(id, start) }, h("small", {}, time(Math.floor(start))), h("span", {}, label && h("b", {}, `${label}: `), text));
+function cues() {
+  const words = $("find").value.toLowerCase().split(/\s+/).filter(Boolean); current = null;
+  if (!words.length) { $("cues").replaceChildren(...video(shown).cues.map((c) => cue(shown, c))); return follow(); }
+  const hits = [];
+  for (const v of videos) v.cues.forEach((c, i) => {
+    // A phrase may run into the next cue. Joined text only counts if this cue starts the match.
+    const own = c[1].toLowerCase(), joined = `${own} ${v.cues[i + 1]?.[1].toLowerCase() ?? ""}`;
+    if (words.every((x) => own.includes(x)) || (words.some((x) => own.includes(x)) && words.every((x) => joined.includes(x)))) hits.push([v.id, c]);
+  });
+  $("cues").replaceChildren(h("p", { className: "soft" }, hits.length > 300 ? `${hits.length} matches, the first 300 shown` : `${hits.length} ${hits.length === 1 ? "match" : "matches"}`), ...hits.slice(0, 300).map(([id, c]) => cue(id, c, short(id))));
+  $("cues").scrollTop = 0;
+}
+function follow() {
+  if ($("find").value.trim()) return;
+  const all = video(shown).cues, t = $("player").currentTime; let at = -1;
+  for (let lo = 0, hi = all.length - 1; lo <= hi;) { const mid = (lo + hi) >> 1; if (all[mid][0] <= t + .05) { at = mid; lo = mid + 1; } else hi = mid - 1; }
+  const node = $("cues").children[at]; if (node === current) return;
+  current?.removeAttribute("aria-current"); current = node; if (!node) return;
+  node.setAttribute("aria-current", "true");
+  const box = $("cues"); if (!box.matches(":hover")) box.scrollTop = node.offsetTop - box.offsetTop - box.clientHeight / 3;
+}
+
+const player = $("player");
+player.addEventListener("timeupdate", () => { if (stopAt !== null && player.currentTime >= stopAt) { stopAt = null; player.pause(); } follow(); });
+player.addEventListener("seeking", () => { if (stopAt !== null && player.currentTime > stopAt) stopAt = null; });
+player.addEventListener("error", () => { $("broken").hidden = false; });
+$("back").onclick = () => { player.currentTime = Math.max(0, player.currentTime - 5); };
+$("from").onclick = () => { pending = player.currentTime; $("pending").textContent = `Starts at ${time(pending)}. Now mark the end.`; };
+$("to").onclick = () => {
+  const end = player.currentTime;
+  if (pending === null) { $("pending").textContent = "Mark the start first."; return; }
+  if (end <= pending) { $("pending").textContent = `The end must come after ${time(pending)}.`; return; }
+  const round = (t) => Math.round(t * 10) / 10, start = pending; pending = null;
+  edit((w) => w.evidence.push({ video_id: shown, start: round(start), end: round(end) })); draw();
+  $("pending").textContent = `Added ${time(start)} to ${time(end)}.`;
+};
+$("lecture").replaceChildren(...videos.map((v) => h("option", { value: v.id }, v.title)));
+$("lecture").onchange = (e) => { $("find").value = ""; open(e.target.value); cues(); };
+$("find").oninput = cues;
+$("split").onchange = (e) => { state.split = e.target.value; go((list().find((x) => !state.work[x.id]?.checked) ?? list()[0]).id); };
+$("pick").onchange = (e) => go(e.target.value);
+const step = (by) => { const all = list(); go(all[all.findIndex((x) => x.id === state.id) + by].id); };
+$("previous").onclick = () => step(-1); $("next").onclick = () => step(1);
+$("save").onclick = () => {
+  const lines = questions.filter((x) => state.work[x.id]?.checked).map((x) => { const w = work(x), absent = x.category === "absent"; return JSON.stringify({ id: x.id, split: x.split, category: x.category, question: w.question.trim(), video_ids: w.video_ids, required_facts: absent ? [] : w.facts.map((f) => f.trim()).filter(Boolean), evidence: absent ? [] : w.evidence, answerable: !absent, reviewed: true }); });
+  const url = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "application/x-ndjson" }));
+  h("a", { href: url, download: "cases.jsonl" }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+open(shown); go(questions.some((x) => x.id === state.id) ? state.id : list()[0].id);
+</script>
+</html>

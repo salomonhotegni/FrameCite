@@ -17,7 +17,33 @@ recoverable from its transcript. Temporal cases require at least two observed st
 Cross-video cases require evidence in at least two videos. Absent questions must be checked
 against the whole selected library, not just the initial retrieval results.
 
-Write one JSON object per line to `evaluation/cases.jsonl`:
+### The question page
+
+1. Add the three lectures from `corpus/manifest.json` as links. Leave **Describe what's on screen**
+   off to add them without model calls. Visual descriptions can be added later under the same video
+   IDs, and are needed before the study runs.
+2. With FrameCite running, write the page and open the file it names. Pass `--api` if the server is
+   not at `http://127.0.0.1:8000`:
+
+   ```sh
+   framecite annotate
+   ```
+
+3. For each question, write the facts a correct answer must state and mark where they are shown or
+   said. The page plays the lectures, searches their transcripts and checks each entry against the
+   rules here. It suggests nothing, and nobody should ask FrameCite or another AI for the facts:
+   the reference must not come from the kind of system it judges.
+4. Download `cases.jsonl` and save it as `evaluation/cases.jsonl`. It contains only the questions
+   marked as checked.
+
+Unfinished work stays in that browser. To continue elsewhere, or to change checked questions, run
+`framecite annotate` again: it starts from `evaluation/cases.jsonl`. Do not delete and re-add a
+lecture after this, because its ID would change.
+
+Keep each interval within 45 seconds. A retrieved section lasts 30 seconds and must cover half of an
+interval to count as found, so a longer one could never be found.
+
+The file has one JSON object per line:
 
 ```json
 {"id":"dev-001","split":"dev","category":"spoken","question":"Your verified question","video_ids":["LOCAL_VIDEO_ID"],"required_facts":["A manually verified fact"],"evidence":[{"video_id":"LOCAL_VIDEO_ID","start":100.0,"end":120.0}],"answerable":true,"reviewed":true}

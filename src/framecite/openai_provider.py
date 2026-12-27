@@ -151,7 +151,12 @@ class OpenAIProvider(Claude):
             estimated_eur=actual,
             duration=time.monotonic() - started,
         )
-        if response.status != "completed":
+        reason = getattr(response.incomplete_details, "reason", None)
+        # Plain text that ran out of room is still usable. Cut-off tool arguments are not.
+        shortened = not tools and reason == "max_output_tokens"
+        if shortened:
+            trace.write("text_shortened", max_tokens=max_tokens)
+        elif response.status != "completed":
             raise FrameCiteError("invalid_output", "OpenAI response was incomplete", 422)
         blocks = []
         for item in response.output:
