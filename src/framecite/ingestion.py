@@ -97,7 +97,13 @@ class Ingestor:
             else:
                 message = "Ingestion failed; check dependencies and retry"
             self.store.update_video(vid, state="failed", error=message)
-            trace.write("error", error_type=type(exc).__name__, message=message)
+            cause = exc.__cause__ or exc
+            trace.write(
+                "error",
+                error_type=type(exc).__name__,
+                message=message,
+                cause=f"{type(cause).__name__}: {cause}"[:1000],
+            )
         finally:
             with self.lock:
                 self.pending.discard(vid)

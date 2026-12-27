@@ -502,3 +502,47 @@ def test_downloads_try_every_validated_address(monkeypatch):
     assert tried == [("8.8.8.8", 443), ("9.9.9.9", 443)]
     with pytest.raises(OSError):
         download.connect_any(["2001:4860::1"])
+
+
+@pytest.mark.parametrize("refusals,works", [(3, True), (4, False)])
+def test_refused_youtube_links_are_requested_again(
+    settings, tmp_path, monkeypatch, refusals, works
+):
+    from framecite import download
+
+    calls = []
+
+    def fetch(url, folder, options):
+        calls.append(sorted(p.name for p in folder.iterdir()))
+        (folder / "source.en.vtt").write_text("WEBVTT")
+        if len(calls) <= refusals:
+            raise RuntimeError("unable to download video data: HTTP Error 403: Forbidden")
+        return folder / "source.mp4", None, "Talk"
+
+    monkeypatch.setattr(download, "RETRY_SECONDS", 0)
+    monkeypatch.setattr(download, "validate_url", lambda url: None)
+    monkeypatch.setattr(download, "fetch_youtube", fetch)
+    url = "https://www.youtube.com/watch?v=example"
+    if works:
+        assert download.download(url, tmp_path, settings)[2] == "Talk"
+    else:
+        with pytest.raises(FrameCiteError) as error:
+            download.download(url, tmp_path, settings)
+        assert error.value.code == "download_refused"
+    assert calls == [[]] * 4  # Leftovers from a refused attempt are removed.
+
+
+def test_unavailable_youtube_videos_fail_immediately(settings, tmp_path, monkeypatch):
+    from framecite import download
+
+    calls = []
+
+    def fetch(*args):
+        calls.append(args)
+        raise RuntimeError("Video unavailable")
+
+    monkeypatch.setattr(download, "validate_url", lambda url: None)
+    monkeypatch.setattr(download, "fetch_youtube", fetch)
+    with pytest.raises(FrameCiteError) as error:
+        download.download("https://youtu.be/example", tmp_path, settings)
+    assert error.value.code == "download_failed" and len(calls) == 1

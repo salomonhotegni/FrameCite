@@ -12,6 +12,9 @@ from urllib.parse import unquote, urlsplit
 
 from .schema import FrameCiteError
 
+ATTEMPTS = 4
+RETRY_SECONDS = 2
+
 
 def public_addresses(host, port=443):
     addresses = {r[4][0] for r in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
@@ -103,7 +106,6 @@ def guarded_proxy():
 
 def download(url, folder, settings, tick=None):
     import httpx
-    from yt_dlp import YoutubeDL
     from yt_dlp.utils import DownloadError
 
     validate_url(url)
@@ -173,22 +175,50 @@ def download(url, folder, settings, tick=None):
         from .media import binary
 
         options["ffmpeg_location"] = binary(settings)
-        try:
-            with YoutubeDL(options) as ydl:
-                info = ydl.extract_info(url, download=True)
-                if not info or info.get("_type") in {"playlist", "multi_video"}:
-                    raise ValueError("Expected one video")
-                path = folder / ("source." + info["ext"])
-                if not path.is_file():
-                    raise ValueError("No downloadable video")
-                return (
-                    path,
-                    next(iter(folder.glob("source*.vtt")), None),
-                    info.get("title", "YouTube video"),
-                )
-        except Exception as exc:
-            raise FrameCiteError(
-                "download_failed",
-                "YouTube video unavailable, restricted, or lacks a supported downloadable format",
-                422,
-            ) from exc
+        for attempt in range(ATTEMPTS):
+            try:
+                return fetch_youtube(url, folder, options)
+            except Exception as exc:
+                # YouTube intermittently refuses a link it has just issued. Extracting again
+                # yields a new one, so only this error is worth retrying.
+                if "HTTP Error 403" not in str(exc) or attempt == ATTEMPTS - 1:
+                    raise youtube_error(exc) from exc
+            for _ in range(RETRY_SECONDS * 2**attempt):
+                if tick:
+                    tick()  # Raises if the user cancelled.
+                time.sleep(1)
+            for partial in folder.glob("source*"):
+                partial.unlink()
+            downloaded.clear()
+
+
+def fetch_youtube(url, folder, options):
+    from yt_dlp import YoutubeDL
+
+    with YoutubeDL(options) as ydl:
+        info = ydl.extract_info(url, download=True)
+        if not info or info.get("_type") in {"playlist", "multi_video"}:
+            raise ValueError("Expected one video")
+        path = folder / ("source." + info["ext"])
+        if not path.is_file():
+            raise ValueError("No downloadable video")
+        return (
+            path,
+            next(iter(folder.glob("source*.vtt")), None),
+            info.get("title", "YouTube video"),
+        )
+
+
+def youtube_error(exc):
+    if "HTTP Error 403" in str(exc):
+        return FrameCiteError(
+            "download_refused",
+            f"YouTube refused the download {ATTEMPTS} times. Retry in a few minutes, "
+            "or upload the video file",
+            502,
+        )
+    return FrameCiteError(
+        "download_failed",
+        "YouTube video unavailable, restricted, or lacks a supported downloadable format",
+        422,
+    )
