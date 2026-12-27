@@ -33,10 +33,14 @@ For each claim, first find the words that support it in the transcript of a cite
 them into quote: one continuous excerpt of 5 to 25 words, exactly as written, with no ellipses,
 corrections or joined sentences. Then write the claim it supports. Prefer several specific claims,
 each with its own quote, over one broad claim. Quotes are checked word for word against the
-transcript. Set quote to null only when a claim rests on frames alone.
-Every inspected frame has an ID and a time. When a claim describes something seen, list in frame_ids
-the frames that show it. Pictures change within a segment: choose the frames where the claim is
-visibly true, not the first ones.
+transcript. Quotes are speech only: writing on a board, slide or screen is never a quote, even when
+you can read it. Set quote to null for a claim that rests on something seen.
+Every inspected frame has an ID and a time, printed in the strip above the picture. For a claim about something seen, say in frame what one
+frame shows that proves it, and give that frame's ID. Boards fill up and pictures change within a
+segment, so compare all its frames: choose the one where everything the claim says is visible, which
+is often a late one.
+If the question asks for particular values, names or steps and the evidence does not give them, say
+so in limitations and return partial or insufficient_evidence, not supported.
 Two searches, three inspections, eight model calls total. Do not claim you watched full videos.
 For a whole-video summary, prioritize evidence spread across the timeline. If inspected
 intervals do not cover the full video, return a partial summary and explain the coverage gap.
@@ -47,7 +51,7 @@ When no more evidence tools are available, finish using the evidence already obt
 REVISE = {
     "instruction": "The claims listed have neither a quote found in the transcript nor a valid frame "
     "ID. Submit the whole answer once more. For each listed claim: copy the exact words that support "
-    "it, or give the IDs of frames that show it, or narrow it to what the evidence does establish. "
+    "it, or give the frame that shows it, or narrow it to what the evidence does establish. "
     "Remove it only if nothing you inspected supports it. Keep every other claim as it is. If "
     "supported claims remain, do not return insufficient_evidence."
 }
@@ -163,7 +167,7 @@ class Agent:
                 frames[frame_id] = (sid, i)
                 blocks += [
                     {"type": "text", "text": f"Frame {frame_id}, at {frame['time']:.3f}s"},
-                    image_block(frame["path"]),
+                    image_block(frame["path"], f"{frame_id}   {frame['time']:.1f}s"),
                 ]
             return blocks
 
@@ -220,7 +224,7 @@ class Agent:
                     SYSTEM
                     + "\nBaseline run: answer from supplied retrieved DATA without inspection tools. "
                     "Descriptions are unverified. Cite only supplied IDs. "
-                    "No frames are supplied, so leave frame_ids empty."
+                    "No frames are supplied, so frame must be null."
                 )
             )
             if not baseline:
@@ -425,19 +429,23 @@ class Agent:
     def check_claim(self, claim, evidence, frames, cues, trace):
         """Keep only evidence that exists, and label the claim with the best of what is left."""
         segment_ids = list(claim.segment_ids)
-        cited = []
-        for frame_id in dict.fromkeys(f.strip().upper() for f in claim.frame_ids):
-            sid, index = frames.get(frame_id, (None, None))
-            if sid is None:
-                trace.write("frame_rejected", frame_id=frame_id, received=len(frames))
-                continue
-            if sid not in segment_ids:
-                segment_ids.append(sid)  # The model saw this frame, so its segment is evidence too.
-            time_shown = evidence[sid][1][index]["time"]
-            cited.append(CitedFrame(segment_id=sid, index=index, time=time_shown))
-            if len(cited) == 3:
-                break
         spoken = self.verify_quote(claim, evidence, cues, trace)
+        cited = []
+        if claim.frame:
+            frame_id = claim.frame.id.strip().upper()
+            sid, index = frames.get(frame_id, (None, None))
+            chosen = {"frame_id": frame_id, "visible": claim.frame.visible}
+            if sid is None:
+                trace.write("frame_rejected", **chosen, received=len(frames))
+            elif spoken:
+                # The words are checked and the choice of a frame is not, so the words are enough.
+                trace.write("frame_unneeded", **chosen)
+            else:
+                trace.write("frame_cited", **chosen)
+                if sid not in segment_ids:
+                    segment_ids.append(sid)  # The model saw this frame: its segment is evidence.
+                shown = evidence[sid][1][index]["time"]
+                cited.append(CitedFrame(segment_id=sid, index=index, time=shown))
         return CitedClaim(
             text=claim.text,
             segment_ids=segment_ids,

@@ -57,7 +57,7 @@ def study(settings, store, retriever, video, monkeypatch, tmp_path):
     agent = [
         call("search_segments", {"query": "array"}),
         call("inspect_segment", {"segment_id": segment.id}),
-        answer(segment, frame_ids=["F7"]),
+        answer(segment, frame={"visible": "Boxes", "id": "F7"}),
     ]
     baselines = [answer(segment), answer(segment, quote="An array stores elements")]
     run.steps = [*baselines, *agent, ABSENT, ABSENT, ABSENT]

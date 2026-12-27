@@ -61,8 +61,12 @@ if at least six consecutive words match, they are widened to their sentence (`qu
 the trace), and otherwise the quote is removed (`quote_rejected`). The model must fill in the quote
 before it writes each claim, so claims start from the evidence.
 
-Every inspected frame reaches the model with an ID (`F1`, `F2`, …) and its time. A claim may cite up
-to three. IDs the model never received are dropped (`frame_rejected`), and the frame's own time, not
+Every inspected frame reaches the model with an ID (`F1`, `F2`, …) and its time, printed in a strip
+above the picture as well as in the text. For a claim about something seen, the model says what one
+frame shows and gives its ID. The application checks the ID, not that description, which is kept only
+in the trace (`frame_cited`). A claim with a verified quote needs no frame, so one cited as well is
+left out (`frame_unneeded`). IDs the model never received are dropped (`frame_rejected`), and the
+frame's own time, not
 the start of its section, places the card and the pin. After these checks each claim is labelled
 `quote`, `frame` or `segment`, the last meaning that only an interval is cited. The interface marks
 those claims and shows no picture for them, because a frame chosen by the application would suggest

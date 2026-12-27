@@ -1,5 +1,6 @@
 """Behaviour added for the workspace: evidence checks, streaming, search and library control."""
 
+import base64
 import io
 import json
 import re
@@ -28,6 +29,10 @@ CUES = [
     Cue(start=0, end=1, text="An array stores elements"),
     Cue(start=1, end=3, text="in contiguous positions."),
 ]
+
+
+def seen(frame_id):
+    return {"visible": "Boxes in a row", "id": frame_id}
 
 
 def answer(segment, **claim):
@@ -148,7 +153,7 @@ def ask_agent(settings, store, retriever, vid, steps):
 
 def test_visual_claim_points_to_the_frame_it_cites(settings, store, retriever, indexed):
     vid, segment, _ = indexed
-    steps = agent_steps(segment, frame_ids=["f7", "F7", "F99"])
+    steps = agent_steps(segment, frame=seen(" f7"))
     response, provider, trace = ask_agent(settings, store, retriever, vid, steps)
     shown = [b["text"] for b in provider.messages[-1][-1]["content"][0]["content"] if "text" in b]
     labels = [text for text in shown if text.startswith("Frame F")]
@@ -158,7 +163,31 @@ def test_visual_claim_points_to_the_frame_it_cites(settings, store, retriever, i
     assert [(f.segment_id, f.index) for f in claim.frames] == [(segment.id, 6)]
     # The time comes from the frame, late in the segment, not from where the segment starts.
     assert claim.frames[0].time == source.frame_times[6] > 2 > source.start
-    assert [e["frame_id"] for e in trace if e["event"] == "frame_rejected"] == ["F99"]
+    assert [e["visible"] for e in trace if e["event"] == "frame_cited"] == ["Boxes in a row"]
+
+
+def test_unknown_and_unneeded_frames_are_dropped(settings, store, retriever, indexed):
+    vid, segment, _ = indexed
+    for claim, event in (
+        ({"frame": seen("F99")}, "frame_rejected"),
+        ({"frame": seen("F2"), "quote": "in contiguous positions"}, "frame_unneeded"),
+    ):
+        steps = agent_steps(segment, **claim)
+        response, _, trace = ask_agent(settings, store, retriever, vid, steps)
+        assert response.claims[0].frames == [] and event in [e["event"] for e in trace]
+
+
+def test_frame_ids_are_printed_on_what_the_model_sees_only(settings, store, retriever, indexed):
+    vid, segment, _ = indexed
+    steps = agent_steps(segment, frame=seen("F1"))
+    _, provider, _ = ask_agent(settings, store, retriever, vid, steps)
+    blocks = provider.messages[-1][-1]["content"][0]["content"]
+    images = [b["source"]["data"] for b in blocks if b["type"] == "image"]
+    saved = Image.open(settings.data_dir / "videos" / vid / f"{segment.id}-inspect" / "0.jpg")
+    sent = Image.open(io.BytesIO(base64.b64decode(images[0])))
+    strip = sent.height - saved.height
+    assert sent.width == saved.width and strip >= 24
+    assert sent.crop((0, 0, 60, strip)).convert("L").getextrema()[1] > 200  # Text on black.
 
 
 def test_claims_are_labelled_with_the_best_evidence_left(settings, store, retriever, indexed):
@@ -168,9 +197,9 @@ def test_claims_are_labelled_with_the_best_evidence_left(settings, store, retrie
         steps = agent_steps(segment, **claim)
         return ask_agent(settings, store, retriever, vid, steps)[0].claims[0].evidence
 
-    assert label(quote="in contiguous positions", frame_ids=["F1"]) == "quote"
-    assert label(quote="arrays are always the fastest", frame_ids=["F1"]) == "frame"
-    assert label(quote="arrays are always the fastest", frame_ids=["F42"]) == "segment"
+    assert label(quote="in contiguous positions", frame=seen("F1")) == "quote"
+    assert label(quote="arrays are always the fastest", frame=seen("F1")) == "frame"
+    assert label(quote="arrays are always the fastest", frame=seen("F42")) == "segment"
     assert label() == "segment"
 
 
@@ -182,7 +211,7 @@ def test_frame_from_an_uncited_segment_adds_that_segment(settings, store, retrie
         call("search_segments", {"query": "array"}),
         call("inspect_segment", {"segment_id": segment.id}),
         call("inspect_segment", {"segment_id": other.id}),
-        answer(segment, frame_ids=["F9"]),
+        answer(segment, frame=seen("F9")),
     ]
     response = ask_agent(settings, store, retriever, vid, steps)[0]
     assert response.claims[0].segment_ids == [segment.id, other.id]
@@ -208,7 +237,7 @@ def test_revision_is_off_by_default_and_asks_only_once(settings, store, retrieve
     assert response.claims[0].evidence == "segment" and response.usage["model_calls"] == 4
 
     # Exact evidence from the start costs no extra call.
-    steps = agent_steps(segment, frame_ids=["F2"])
+    steps = agent_steps(segment, frame=seen("F2"))
     assert ask_agent(settings, store, retriever, vid, steps)[0].usage["model_calls"] == 3
 
 
@@ -227,7 +256,7 @@ def test_failed_revision_keeps_the_first_answer(settings, store, retriever, inde
 def test_model_is_asked_for_a_quote_before_each_claim():
     schema = next(t for t in TOOLS if t["name"] == "submit_answer")["input_schema"]
     claim = schema["$defs"]["Claim"]
-    fields = ["segment_ids", "quote", "frame_ids", "text"]
+    fields = ["segment_ids", "quote", "frame", "text"]
     assert list(claim["properties"]) == fields == claim["required"]
 
 
