@@ -35,7 +35,7 @@ def test_summary_finalizes_after_three_inspections(settings, store, retriever, v
         ]
     )
     response = Agent(settings, store, retriever, provider).ask(
-        AskRequest(question="Summarize the video", video_ids=[vid])
+        AskRequest(question="Summarize the video", video_ids=[vid], variant="agent")
     )
     assert response.status == "supported"
     assert response.usage["model_calls"] == 5
@@ -67,7 +67,7 @@ def test_search_disappears_after_two_calls_but_inspection_still_available(
         ]
     )
     Agent(settings, store, retriever, provider).ask(
-        AskRequest(question="Summarize the video", video_ids=[vid])
+        AskRequest(question="Summarize the video", video_ids=[vid], variant="agent")
     )
     assert "search_segments" not in provider.offered[2]
     assert "inspect_segment" in provider.offered[2]
@@ -100,7 +100,7 @@ def test_final_answer_repair_remains_available_after_inspection_limit(
         ]
     )
     response = Agent(settings, store, retriever, provider).ask(
-        AskRequest(question="Summarize the video", video_ids=[vid])
+        AskRequest(question="Summarize the video", video_ids=[vid], variant="agent")
     )
     assert response.status == "partial"
     assert response.usage["model_calls"] == 6
@@ -128,7 +128,7 @@ def test_schema_validation_error_can_be_traced_and_repaired(settings, store, ret
         ]
     )
     result = Agent(settings, store, retriever, provider).ask(
-        AskRequest(question="Summarize the video", video_ids=[vid])
+        AskRequest(question="Summarize the video", video_ids=[vid], variant="agent")
     )
     import json
 

@@ -133,7 +133,9 @@ def test_agent_search_inspect_answer_and_clip_api(settings, store, retriever, vi
     app = create_app(settings, store, retriever, provider)
     # Lifespan deliberately omitted: fixture owns Qdrant, no ingestion job is needed.
     client = TestClient(app)
-    response = client.post("/ask", json={"question": "What is an array?", "video_ids": [vid]})
+    response = client.post(
+        "/ask", json={"question": "What is an array?", "video_ids": [vid], "variant": "agent"}
+    )
     assert response.status_code == 200, response.text
     result = response.json()
     assert result["sources"][0]["start"] == 0
@@ -162,7 +164,7 @@ def test_one_repair_then_invalid_citation_error(settings, store, retriever, vide
     provider = ScriptedProvider([invalid, invalid])
     with pytest.raises(FrameCiteError, match="invalid after repair"):
         Agent(settings, store, retriever, provider).ask(
-            AskRequest(question="An array?", video_ids=[vid])
+            AskRequest(question="An array?", video_ids=[vid], variant="agent")
         )
 
 
@@ -172,7 +174,7 @@ def test_search_limit(settings, store, retriever, video):
     provider = ScriptedProvider([call("search_segments", {"query": "array"})] * 3)
     with pytest.raises(FrameCiteError) as error:
         Agent(settings, store, retriever, provider).ask(
-            AskRequest(question="An array?", video_ids=[vid])
+            AskRequest(question="An array?", video_ids=[vid], variant="agent")
         )
     assert error.value.code == "search_limit"
 
@@ -181,7 +183,9 @@ def test_provider_failure_is_explicit_api_error(settings, store, retriever, vide
     vid, _, _ = video
     provider = ScriptedProvider([FrameCiteError("provider_error", "Provider unavailable", 502)])
     app = create_app(settings, store, retriever, provider)
-    response = TestClient(app).post("/ask", json={"question": "An array?", "video_ids": [vid]})
+    response = TestClient(app).post(
+        "/ask", json={"question": "An array?", "video_ids": [vid], "variant": "agent"}
+    )
     assert response.status_code == 502
     assert response.json()["error"]["trace_id"]
     app.state.ingestor.executor.shutdown()

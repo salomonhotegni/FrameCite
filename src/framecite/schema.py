@@ -112,7 +112,7 @@ class Source(StrictModel):
 class AskRequest(StrictModel):
     question: str = Field(min_length=3, max_length=2000)
     video_ids: list[str] = Field(min_length=1, max_length=20)
-    variant: Literal["transcript", "multimodal_rag", "agent"] = "agent"
+    variant: Literal["transcript", "multimodal_rag", "agent"] = "multimodal_rag"
     previous_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     save: bool = True
 

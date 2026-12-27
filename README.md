@@ -52,6 +52,9 @@ Supplied English SRT/VTT subtitles avoid speech-model download and transcription
    play that moment. Cards are numbered to match the pins on the player's filmstrip, and quoted
    words are highlighted in the transcript. A dashed card means that the claim has neither: only a
    section of the video is cited, so check that one yourself.
+   Questions use **Quick: speech and descriptions** unless you choose another way to answer beside
+   **Ask**. **Thorough** looks at the original frames and can cite them, but takes longer and costs
+   more. Choose it when the answer depends on what the picture shows.
    Follow-up questions keep the context, and conversations are saved under **History**.
 4. **Get chapters.** **Create chapters** writes a summary that covers the full video, using one
    model call (two if the first needs correcting). Chapters then divide the player's timeline.
@@ -105,8 +108,10 @@ from application code, so later source changes rebuild faster.
 5. Describe four sampled frames per window using the selected hosted vision model, four
    windows at a time (`FRAMECITE_CAPTION_WORKERS`). Optional: skip it for speech only.
 6. Index transcript and visual descriptions using BGE-small, Qdrant and BM25.
-7. The LangGraph agent searches, inspects up to three intervals with eight frames each,
-   and submits a typed answer. Citations must name evidence actually returned to it.
+7. By default, one search supplies the five best-matching sections, as transcripts and descriptions,
+   and the model answers from those. In Thorough, the LangGraph agent searches, inspects up to three
+   intervals with eight frames each, and submits a typed answer. Citations must name evidence
+   actually returned to the model.
 
 Images are sampled frames, not native video input. Fast motion, tiny board writing,
 silent transitions and material between samples can be missed. Generated descriptions
@@ -141,7 +146,7 @@ the picture correctly. Only Thorough answers can cite frames.
 | `GET /traces/{id}` | Local execution trace |
 | `GET /health` | Provider configuration and remaining application budget |
 
-Variants: `transcript`, `multimodal_rag`, `agent`. Each uses the same generation model.
+Variants: `transcript`, `multimodal_rag` (the default), `agent`. Each uses the same generation model.
 Responses include `status`, individual `claims`, `sources`, `limitations`, `trace_id`,
 and `usage`. Errors have stable `error.code` and `error.message`; question errors also
 include a trace ID. An insufficient answer is a successful response, not a provider error.

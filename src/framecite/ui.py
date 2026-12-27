@@ -248,11 +248,11 @@ def build_ui():
                         with gr.Accordion("Answer settings", open=False):
                             variant = gr.Radio(
                                 [
-                                    ("Video agent", "agent"),
-                                    ("Transcript baseline", "transcript"),
                                     ("Transcript + visual descriptions", "multimodal_rag"),
+                                    ("Transcript baseline", "transcript"),
+                                    ("Video agent", "agent"),
                                 ],
-                                value="agent",
+                                value="multimodal_rag",
                                 label="System",
                             )
                     with gr.Column(scale=6, min_width=280, elem_classes="fc-card"):
