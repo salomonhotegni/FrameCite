@@ -207,6 +207,7 @@ and [architecture](docs/ARCHITECTURE.md).
 ```sh
 pytest -q
 ruff check src tests
+framecite annotate  # Writes a page for checking the candidate questions against the lectures
 framecite freeze evaluation/cases.jsonl --output evaluation/freeze.json
 framecite evaluate evaluation/cases.jsonl --freeze evaluation/freeze.json --output runtime/eval/run-001
 # Reviewers open review.html, which does not say which system answered, and return a CSV. Then:

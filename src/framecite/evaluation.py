@@ -16,6 +16,8 @@ from .agent import SYSTEM, TOOLS
 from .review import CATEGORIES, VARIANTS, write_packet
 from .schema import StrictModel
 
+# A retrieved section lasts 30 seconds and must cover half of a gold interval to count as found.
+MAX_GOLD_SECONDS = 45
 # These say nothing about answer quality, so the run stops and can be resumed.
 STOP = {"budget_exhausted", "provider_auth", "provider_quota", "provider_unconfigured"}
 
@@ -67,6 +69,8 @@ def check(case):
     for interval in case.evidence:
         if interval.end <= interval.start or interval.video_id not in case.video_ids:
             raise ValueError("Invalid gold evidence interval")
+        if interval.end - interval.start > MAX_GOLD_SECONDS:
+            raise ValueError(f"{case.id}: keep gold intervals within {MAX_GOLD_SECONDS} seconds")
 
 
 def freeze(cases_path, output, settings):

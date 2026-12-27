@@ -147,3 +147,48 @@ def test_openai_timeout_keeps_reserved_budget(settings, store, monkeypatch):
         OpenAIProvider(settings, store).call([], "Test", [], Trace(settings), time.monotonic() + 30)
     assert error.value.code == "provider_error"
     assert store.budget()["committed_eur"] > 0
+
+
+@pytest.mark.parametrize(
+    "reason, tools, usable",
+    [
+        ("max_output_tokens", [], True),
+        ("max_output_tokens", [TOOLS[-1]], False),  # Half a tool call cannot be trusted.
+        ("content_filter", [], False),
+    ],
+)
+def test_text_cut_at_the_limit_is_kept(settings, store, monkeypatch, reason, tools, usable):
+    settings.openai_api_key = SecretStr("test-secret")
+    original = openai.OpenAI
+    text = {"type": "output_text", "text": "A board with an array and", "annotations": []}
+    body = {
+        "id": "resp_test",
+        "model": settings.model,
+        "status": "incomplete",
+        "incomplete_details": {"reason": reason},
+        "output": [{"type": "message", "id": "m", "role": "assistant", "content": [text]}],
+        "usage": {"input_tokens": 200, "output_tokens": 400, "total_tokens": 600},
+    }
+
+    def handler(request):
+        counting = request.url.path.endswith("input_tokens")
+        return httpx.Response(200, json={"input_tokens": 200} if counting else body)
+
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(
+        openai,
+        "OpenAI",
+        lambda **kwargs: original(**kwargs, http_client=httpx.Client(transport=transport)),
+    )
+
+    def ask():
+        messages = [{"role": "user", "content": "Describe"}]
+        return OpenAIProvider(settings, store).call(
+            messages, "", tools, Trace(settings), time.monotonic() + 30
+        )
+
+    if usable:
+        assert ask() == [{"type": "text", "text": "A board with an array and"}]
+    else:
+        with pytest.raises(FrameCiteError, match="incomplete"):
+            ask()

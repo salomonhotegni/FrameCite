@@ -9,7 +9,7 @@ import pytest
 from conftest import ScriptedProvider, call
 from fastapi.testclient import TestClient
 
-from framecite import evaluation, review
+from framecite import annotate, evaluation, review
 from framecite.api import create_app
 from framecite.schema import FrameCiteError
 
@@ -230,3 +230,56 @@ def test_agreement_and_sign_test_match_known_values():
     assert raw == 0.7 and round(kappa, 3) == 0.4
     assert review.kappa([(1, 1)] * 5) == (1.0, None)
     assert round(review.sign_test(8, 2), 4) == 0.1094 and review.sign_test(0, 0) == 1.0
+
+
+def test_long_gold_intervals_are_refused(study):
+    # A 30-second section could never cover half of a much longer interval.
+    study.cases.write_text(study.cases.read_text().replace('"end": 2', '"end": 46'))
+    with pytest.raises(ValueError, match="within 45 seconds"):
+        study([])
+
+
+@pytest.fixture
+def lecture(settings, store, retriever, video, monkeypatch, tmp_path):
+    """One corpus lecture in the library, and a builder for the annotation page."""
+    vid, _, path = video
+    (path.parent / "input.json").write_text(json.dumps({"url": "https://youtu.be/abc?si=x"}))
+    cue = {"start": 0, "end": 3, "text": "</script><b>An array"}
+    (path.parent / "transcript.json").write_text(json.dumps([cue]))
+    candidate = {"id": "d1", "split": "dev", "category": "spoken", "question": "Q?"}
+    (tmp_path / "candidates.json").write_text(json.dumps({"cases": [candidate]}))
+    app = create_app(settings, store, retriever, ScriptedProvider([]))
+    client = contextlib.nullcontext(TestClient(app))
+    monkeypatch.setattr(annotate.httpx, "Client", lambda **_: client)
+
+    def build(*urls):
+        corpus = {"videos": [{"title": f"Lecture {i}", "url": u} for i, u in enumerate(urls)]}
+        (tmp_path / "corpus.json").write_text(json.dumps(corpus))
+        names = ("candidates.json", "corpus.json", "cases.jsonl", "out/page.html")
+        annotate.build(*(tmp_path / name for name in names), API)
+        page = (tmp_path / "out/page.html").read_text()
+        assert page.count("</script>") == 2
+        return json.loads(page.split('type="application/json">')[1].split("</script>")[0])
+
+    build.video, build.folder = vid, tmp_path
+    yield build
+    app.state.ingestor.executor.shutdown()
+
+
+def test_annotation_page_contains_lectures_and_earlier_work(lecture):
+    data = lecture("https://www.youtube.com/watch?v=abc")
+    assert [(v["id"], v["title"]) for v in data["videos"]] == [(lecture.video, "Lecture 0")]
+    assert data["videos"][0]["cues"] == [[0, "</script><b>An array"]] and data["cases"] == []
+    case = {"id": "d1", "split": "dev", "category": "spoken", "question": "Q?", "answerable": True}
+    case |= {"video_ids": [lecture.video], "required_facts": ["f"], "reviewed": True}
+    case["evidence"] = [{"video_id": lecture.video, "start": 0, "end": 2}]
+    (lecture.folder / "cases.jsonl").write_text(json.dumps(case))
+    assert lecture("https://www.youtube.com/watch?v=abc")["cases"] == [case]
+    (lecture.folder / "cases.jsonl").write_text(json.dumps(case).replace(lecture.video, "gone"))
+    with pytest.raises(ValueError, match="no longer in the library"):
+        lecture("https://www.youtube.com/watch?v=abc")
+
+
+def test_annotation_page_names_missing_lectures(lecture):
+    with pytest.raises(ValueError, match="Lecture 1: https://youtu.be/other"):
+        lecture("https://youtu.be/abc", "https://youtu.be/other")

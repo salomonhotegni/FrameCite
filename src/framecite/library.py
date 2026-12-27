@@ -1,43 +1,61 @@
+import os
 import re
 import shutil
 import threading
+from collections import Counter
 from contextlib import contextmanager
 
 from starlette.responses import JSONResponse
 
 from .schema import FrameCiteError
 
+# A file being read can be removed there, so playback need not hold up a deletion. Browsers and
+# port forwarding keep a paused video's response open for as long as the page is.
+REMOVES_OPEN_FILES = os.name != "nt"
+
 
 class LibraryAccess:
+    """Requests in progress, by the video they concern, or None if they may touch any video."""
+
     def __init__(self):
         self.lock = threading.Condition()
-        self.users = 0
+        self.users = Counter()
         self.cleaning = False
+        self.only = None  # The one video being deleted, or None for all of them.
 
     @contextmanager
-    def use(self):
+    def use(self, video_id=None):
         with self.lock:
-            if self.cleaning:
+            if self.cleaning and (None in (self.only, video_id) or video_id == self.only):
                 raise FrameCiteError("library_busy", "Library cleanup is in progress", 409)
-            self.users += 1
+            self.users[video_id] += 1
         try:
             yield
         finally:
             with self.lock:
-                self.users -= 1
+                self.users[video_id] -= 1
                 self.lock.notify_all()
 
     @contextmanager
-    def exclusive(self, patience=1.5):
+    def exclusive(self, only=None, patience=1.5):
         """Block new requests, then let brief ones (polling, thumbnails) finish."""
         busy = FrameCiteError(
-            "library_busy", "Wait for active video requests to finish, then try again", 409
+            "library_busy",
+            "Still in use. Wait for the current answer, or close other pages playing it, "
+            "then try again",
+            409,
         )
+
+        def idle():
+            if only is None:
+                return not self.users.total()
+            return not self.users[None] and not self.users[only]
+
         with self.lock:
             if self.cleaning:
                 raise busy
-            self.cleaning = True
-            if not self.lock.wait_for(lambda: not self.users, timeout=patience):
+            self.cleaning, self.only = True, only
+            if not self.lock.wait_for(idle, timeout=patience):
                 self.cleaning = False
                 raise busy
         try:
@@ -58,10 +76,12 @@ class LibraryMiddleware:
         )
         # Deletions take exclusive access themselves.
         cleanup = scope.get("method") == "DELETE"
-        if scope["type"] != "http" or not protected or cleanup:
+        playback = REMOVES_OPEN_FILES and re.fullmatch(r"/videos/[a-f0-9]{32}/media", path)
+        if scope["type"] != "http" or not protected or cleanup or playback:
             return await self.app(scope, receive, send)
+        named = re.match(r"/(?:videos|segments)/([a-f0-9]{32})(?![a-f0-9])", path)
         try:
-            with self.access.use():
+            with self.access.use(named and named[1]):
                 await self.app(scope, receive, send)
         except FrameCiteError as exc:
             await JSONResponse(
@@ -71,7 +91,7 @@ class LibraryMiddleware:
 
 def clear_library(settings, store, retriever, ingestor, access, only=None):
     """Delete every video, or just the one named by `only`."""
-    with access.exclusive(), ingestor.lock:
+    with access.exclusive(only), ingestor.lock:
         videos = store.videos() if only is None else [store.video(only)]
         pending = ingestor.pending if only is None else ingestor.pending & {only}
         if pending or any(v["state"] not in {"ready", "failed", "deleting"} for v in videos):

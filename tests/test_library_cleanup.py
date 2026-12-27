@@ -1,7 +1,10 @@
+import asyncio
+
 import pytest
 from conftest import ScriptedProvider
 from fastapi.testclient import TestClient
 
+from framecite import library
 from framecite.api import create_app
 from framecite.schema import FrameCiteError
 
@@ -53,6 +56,44 @@ def test_cleanup_rejects_active_video_use(settings, store, retriever, video):
     with app.state.library_access.exclusive():
         assert TestClient(app).get("/videos").status_code == 409
     app.state.ingestor.executor.shutdown()
+
+
+def test_one_video_can_be_deleted_while_another_is_used(settings, store, retriever, video):
+    vid, _, path = video
+    failed = store.create_video("Failed download")
+    store.update_video(failed, state="failed", error="Incomplete")
+    app = create_app(settings, store, retriever, ScriptedProvider([]))
+    client, access = TestClient(app), app.state.library_access
+    with access.use(vid):
+        assert client.delete(f"/videos/{vid}").status_code == 409
+        assert client.delete(f"/videos/{failed}").status_code == 200
+        assert client.delete("/videos?confirm=true").status_code == 409
+    with access.use():  # A question or a search may read any video.
+        assert client.delete(f"/videos/{vid}").status_code == 409
+    with access.exclusive("0" * 32):
+        assert client.get(f"/videos/{vid}").status_code == 200
+        assert client.get("/videos").status_code == 409
+    assert path.exists() and client.delete(f"/videos/{vid}").status_code == 200
+    app.state.ingestor.executor.shutdown()
+
+
+@pytest.mark.parametrize("removes_open_files", [True, False])
+def test_stalled_playback(settings, store, retriever, video, monkeypatch, removes_open_files):
+    """A forwarded or paused video keeps its response open without reading it."""
+    monkeypatch.setattr(library, "REMOVES_OPEN_FILES", removes_open_files)
+    vid, other = video[0], "0" * 32
+    access = library.LibraryAccess()
+
+    async def stalled(scope, receive, send):
+        for video_id, blocked in ((vid, not removes_open_files), (other, False)):
+            try:
+                with access.exclusive(video_id, patience=0):
+                    assert not blocked
+            except FrameCiteError:
+                assert blocked
+
+    scope = {"type": "http", "method": "GET", "path": f"/videos/{vid}/media"}
+    asyncio.run(library.LibraryMiddleware(stalled, access)(scope, None, None))
 
 
 def test_cleanup_checks_paths_before_deleting(settings, store, retriever, video):

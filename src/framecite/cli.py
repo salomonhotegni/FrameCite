@@ -3,6 +3,8 @@ import json
 import shutil
 from pathlib import Path
 
+import httpx
+
 from .config import Settings
 
 
@@ -15,6 +17,14 @@ def main():
     ingest = commands.add_parser("ingest", help="Ingest a local video or HTTPS link")
     ingest.add_argument("source")
     ingest.add_argument("--subtitles")
+    annotate = commands.add_parser(
+        "annotate", help="Write a page for checking candidate questions. Makes no paid calls"
+    )
+    annotate.add_argument("--candidates", default="evaluation/candidates.json")
+    annotate.add_argument("--corpus", default="corpus/manifest.json")
+    annotate.add_argument("--cases", default="evaluation/cases.jsonl", help="Continue from here")
+    annotate.add_argument("--output", default="runtime/annotate.html")
+    annotate.add_argument("--api", default="http://127.0.0.1:8000")
     freeze = commands.add_parser(
         "freeze", help="Validate and freeze human-reviewed evaluation cases"
     )
@@ -63,6 +73,16 @@ def main():
                 indent=2,
             )
         )
+    elif args.command == "annotate":
+        from .annotate import build
+
+        try:
+            build(args.candidates, args.corpus, args.cases, args.output, args.api)
+        except httpx.TransportError:
+            parser.error(f"FrameCite does not answer at {args.api}. Start it, or pass --api")
+        except ValueError as exc:
+            parser.error(str(exc))
+        print(f"Open {Path(args.output).resolve()} in a browser")
     elif args.command in {"freeze", "evaluate", "report"}:
         from . import evaluation, review
 

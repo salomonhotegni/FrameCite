@@ -228,7 +228,7 @@ class Ingestor:
                     [],
                     caption_trace,
                     time.monotonic() + 90,
-                    max_tokens=400,
+                    max_tokens=800,  # A full blackboard can need more than 400.
                 )
                 break
             except FrameCiteError as exc:
