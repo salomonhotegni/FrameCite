@@ -54,19 +54,36 @@ const current = () => answers[state.at];
 const score = (a = current()) => state.scores[a.review_id] ??= { step: 1, seconds: 0, claims: a.claims.map(() => ""), facts: a.facts.map(() => ""), misleading: "", abstained: "", notes: "", done: false };
 const finished = () => answers.filter((a) => state.scores[a.review_id]?.done).length;
 
-function play(video_id, at) {
+// The first cited moment waits in the player, so its own play button works. Using it counts as playing that citation.
+let waiting = null;
+const seen = () => { waiting?.(); waiting = null; };
+function play(video_id, at, start = true) {
   const player = $("player"), src = `${packet.api}/videos/${video_id}/media`, { title, url } = packet.videos[video_id];
-  if (player.getAttribute("src") !== src) player.src = src;
-  const go = () => { player.currentTime = at; player.play().catch(() => {}); };
-  if (player.readyState) go(); else player.addEventListener("loadedmetadata", go, { once: true });
-  $("playing").replaceChildren(`${title}, from ${time(at)}. `, outside(url, at) || "");
+  if (start) waiting = null;
+  if (player.getAttribute("src") !== src || player.error) player.src = src;
+  const go = () => { player.onloadedmetadata = null; player.currentTime = at; if (start) player.play().catch(() => {}); };
+  if (player.readyState) go(); else player.onloadedmetadata = go;
+  $("playing").replaceChildren(`${title}, ${start ? "from" : "ready at"} ${time(at)}. `, outside(url, at) || "");
 }
 function outside(url, at) {
   if (!/^https:\/\/((www\.|m\.)?youtube\.com|youtu\.be)\//.test(url || "")) return null;
   const link = new URL(url); link.searchParams.set("t", `${Math.floor(at)}s`);
-  return h("a", { href: link.href, target: "_blank", rel: "noreferrer" }, "Open on YouTube");
+  return h("a", { href: link.href, target: "_blank", rel: "noreferrer", onclick: seen }, "Open on YouTube");
 }
-$("player").addEventListener("error", () => $("playing").prepend("This video did not load. Is FrameCite running? "));
+function ready() {
+  const a = current(), s = score(), player = $("player"), i = a.claims.findIndex((c) => c.points.length);
+  const p = s.step === 1 ? a.claims[i]?.points[0] : a.gold[0];
+  waiting = null;
+  if (p) {
+    play(p.video_id, p.at ?? p.start, false);
+    if (s.step === 1) waiting = () => { (s.played ??= [])[i] = true; keep(); };
+  } else {
+    player.onloadedmetadata = null; player.removeAttribute("src"); player.load();
+    $("playing").textContent = "There is nothing to play for this step.";
+  }
+}
+$("player").addEventListener("play", seen);
+$("player").addEventListener("error", () => $("playing").prepend(`This video did not load from ${packet.api}. It plays only where FrameCite is running. Otherwise, press a Play button and use the YouTube link here. `));
 
 const several = (a) => new Set([...a.gold, ...a.claims.flatMap((c) => c.points)].map((p) => p.video_id)).size > 1;
 const place = (a, p) => (several(a) ? `${packet.videos[p.video_id].title}, ` : "");
@@ -125,7 +142,7 @@ function draw() {
     h("button", { type: "button", disabled: state.at === answers.length - 1, onclick: () => { state.at++; keep(); show(); } }, "Next answer")));
   $("form").replaceChildren(...parts.filter(Boolean)); tick();
 }
-function show() { $("player").pause(); draw(); scrollTo(0, 0); $("form").querySelector("h1").focus({ preventScroll: true }); }
+function show() { $("player").pause(); draw(); ready(); scrollTo(0, 0); $("form").querySelector("h1").focus({ preventScroll: true }); }
 
 // Counts step 1 only, and only until it is finished once, so a second look does not add time.
 function tick() {
