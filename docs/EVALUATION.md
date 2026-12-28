@@ -18,7 +18,9 @@ answers. Do not describe those candidates or scripted tests as a completed held-
   descriptive.
 - **Questions:** an AI assistant chose 16 of the earlier candidates that the lectures appear to cover,
   from their transcripts and boards. It wrote four new absent questions on nearby subjects, because
-  the earlier ones were too easy to decline. A person verifies all of them and writes the facts.
+  the earlier ones were too easy to decline. The author checked all of them against the lectures,
+  reworded four visual ones and wrote the facts. Before the questions were frozen and any was asked,
+  details that three questions did not ask for were removed at the assistant's suggestion.
 - **Scoring:** by someone who has not worked on FrameCite and sees only the reviewer page.
 - **Publication:** the result is published whether it is good or bad.
 
