@@ -125,7 +125,7 @@ def test_long_quote_is_shortened_at_a_sentence():
 
 def test_verified_quote_is_pinned_and_invented_quote_removed(settings, store, retriever, indexed):
     vid, segment, _ = indexed
-    request = AskRequest(question="What is an array?", video_ids=[vid])
+    request = AskRequest(question="What is an array?", video_ids=[vid], variant="agent")
 
     def ask(quote):
         provider = ScriptedProvider(agent_steps(segment, quote=quote))
@@ -145,7 +145,7 @@ def test_verified_quote_is_pinned_and_invented_quote_removed(settings, store, re
 
 def ask_agent(settings, store, retriever, vid, steps):
     provider = ScriptedProvider(steps)
-    request = AskRequest(question="What is an array?", video_ids=[vid])
+    request = AskRequest(question="What is an array?", video_ids=[vid], variant="agent")
     response = Agent(settings, store, retriever, provider).ask(request)
     lines = (settings.data_dir / "traces" / f"{response.trace_id}.jsonl").read_text().splitlines()
     return response, provider, [json.loads(line) for line in lines]
@@ -307,7 +307,9 @@ def events(response):
 def test_stream_reports_progress_then_answer(make_client, indexed):
     vid, segment, _ = indexed
     client = make_client(agent_steps(segment))
-    response = client.post("/ask/stream", json={"question": "An array?", "video_ids": [vid]})
+    response = client.post(
+        "/ask/stream", json={"question": "An array?", "video_ids": [vid], "variant": "agent"}
+    )
     assert response.headers["content-type"].startswith("text/event-stream")
     received = events(response)
     stages = [data["stage"] for kind, data in received if kind == "progress"]
@@ -320,7 +322,9 @@ def test_stream_reports_progress_then_answer(make_client, indexed):
 def test_stream_reports_errors_as_events(make_client, indexed):
     vid, _, _ = indexed
     client = make_client([FrameCiteError("provider_auth", "Check the key", 502)])
-    response = client.post("/ask/stream", json={"question": "An array?", "video_ids": [vid]})
+    response = client.post(
+        "/ask/stream", json={"question": "An array?", "video_ids": [vid], "variant": "agent"}
+    )
     kind, data = events(response)[-1]
     assert (kind, data["code"], data["message"]) == ("error", "provider_auth", "Check the key")
     assert client.get("/answers").json() == []
@@ -333,7 +337,7 @@ def test_cancelled_question_makes_no_further_calls(settings, store, retriever, i
     trace.listener = lambda event, _: event == "search" and setattr(trace, "cancelled", True)
     with pytest.raises(FrameCiteError) as error:
         Agent(settings, store, retriever, provider).ask(
-            AskRequest(question="An array?", video_ids=[vid]), trace
+            AskRequest(question="An array?", video_ids=[vid], variant="agent"), trace
         )
     assert error.value.code == "cancelled" and trace.calls == 1
 
@@ -342,8 +346,15 @@ def test_follow_up_carries_context_as_non_evidence(make_client, indexed):
     vid, segment, _ = indexed
     provider = ScriptedProvider(agent_steps(segment) * 2)
     client = make_client(provider=provider)
-    first = client.post("/ask", json={"question": "What is an array?", "video_ids": [vid]}).json()
-    body = {"question": "Why is that?", "video_ids": [vid], "previous_id": first["trace_id"]}
+    first = client.post(
+        "/ask", json={"question": "What is an array?", "video_ids": [vid], "variant": "agent"}
+    ).json()
+    body = {
+        "question": "Why is that?",
+        "video_ids": [vid],
+        "variant": "agent",
+        "previous_id": first["trace_id"],
+    }
     assert client.post("/ask", json=body).status_code == 200
     prompt = provider.messages[-1][0]["content"]
     assert "What is an array?" in prompt and "it is not evidence" in prompt
@@ -351,10 +362,21 @@ def test_follow_up_carries_context_as_non_evidence(make_client, indexed):
     assert client.post("/ask", json=body).status_code == 404
 
 
+def test_default_mode_answers_from_speech_and_descriptions(make_client, indexed):
+    vid, segment, _ = indexed
+    provider = ScriptedProvider(agent_steps(segment)[-1:])
+    client = make_client(provider=provider, with_ui=True)
+    answer = client.post("/ask", json={"question": "What is an array?", "video_ids": [vid]}).json()
+    assert answer["usage"]["model_calls"] == 1 and not answer["sources"][0]["frame_urls"]
+    assert "visual_description" in provider.messages[0][0]["content"]
+    choices = client.get("/").text.split('<select id="variant"')[1]
+    assert choices.split('<option value="')[1].startswith("multimodal_rag")
+
+
 def test_unsaved_answers_stay_out_of_history(make_client, indexed):
     vid, segment, _ = indexed
     client = make_client(agent_steps(segment))
-    body = {"question": "An array?", "video_ids": [vid], "save": False}
+    body = {"question": "An array?", "video_ids": [vid], "variant": "agent", "save": False}
     assert client.post("/ask", json=body).status_code == 200
     assert client.get("/answers").json() == []
 
@@ -396,7 +418,7 @@ def test_delete_one_video_keeps_the_others(make_client, store, retriever, indexe
     store.put_segment(kept)
     retriever.index([kept])
     client = make_client(agent_steps(segment))
-    client.post("/ask", json={"question": "An array?", "video_ids": [vid]})
+    client.post("/ask", json={"question": "An array?", "video_ids": [vid], "variant": "agent"})
     assert len(client.get("/answers").json()) == 1
     assert client.delete(f"/videos/{vid}").json()["deleted_videos"] == 1
     assert [v["id"] for v in client.get("/videos").json()] == [other]

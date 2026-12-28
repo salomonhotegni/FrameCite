@@ -50,7 +50,7 @@ def test_inspection_limit(settings, store, retriever, video):
     ] * 4
     with pytest.raises(FrameCiteError) as error:
         Agent(settings, store, retriever, ScriptedProvider(steps)).ask(
-            AskRequest(question="What array?", video_ids=[vid])
+            AskRequest(question="What array?", video_ids=[vid], variant="agent")
         )
     # A provider attempting an undeclared tool is rejected before any fourth inspection.
     assert error.value.code == "tool_limit"
@@ -62,7 +62,7 @@ def test_expired_deadline_starts_no_provider_calls(settings, store, retriever, v
     trace.started -= 121
     with pytest.raises(FrameCiteError) as error:
         Agent(settings, store, retriever, ScriptedProvider([])).ask(
-            AskRequest(question="What array?", video_ids=[vid]), trace
+            AskRequest(question="What array?", video_ids=[vid], variant="agent"), trace
         )
     assert error.value.code == "deadline" and trace.calls == 0
 
@@ -73,7 +73,7 @@ def test_eight_call_limit(settings, store, retriever, video):
     trace.calls = 8
     with pytest.raises(FrameCiteError) as error:
         Agent(settings, store, retriever, ScriptedProvider([])).ask(
-            AskRequest(question="What array?", video_ids=[vid]), trace
+            AskRequest(question="What array?", video_ids=[vid], variant="agent"), trace
         )
     assert error.value.code == "call_limit"
 
