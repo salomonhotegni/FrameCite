@@ -4,6 +4,8 @@ import contextlib
 import csv
 import json
 import random
+from collections import Counter
+from pathlib import Path
 
 import pytest
 from conftest import ScriptedProvider, call
@@ -177,6 +179,7 @@ def test_report_compares_systems_by_question_type(study):
     against = text.split("### agent against transcript")[1]
     assert "| visual | 1 | 0 | 0 | 0 |" in against and "p = 1.000" in against
     assert "| Claims with a cited frame | 0 | 0 | 1 |" in text
+    assert "95% intervals over all questions: transcript 1% to 99%" in text
     assert "Development questions" in text and "agreement is unknown" in text
     assert "d1, transcript" in text and "Wrong diagram" in text
 
@@ -230,6 +233,21 @@ def test_agreement_and_sign_test_match_known_values():
     assert raw == 0.7 and round(kappa, 3) == 0.4
     assert review.kappa([(1, 1)] * 5) == (1.0, None)
     assert round(review.sign_test(8, 2), 4) == 0.1094 and review.sign_test(0, 0) == 1.0
+
+
+def test_interval_matches_known_values():
+    assert [round(x, 3) for x in review.interval(16, 20)] == [0.563, 0.943]
+    assert [round(x, 3) for x in review.interval(20, 20)] == [0.832, 1.0]
+    assert [round(x, 3) for x in review.interval(0, 20)] == [0.0, 0.168]
+
+
+def test_candidates_match_the_study():
+    path = Path(__file__).parents[1] / "evaluation" / "candidates.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    held_out = Counter(c["category"] for c in data["cases"] if c["split"] == "heldout")
+    assert held_out == dict.fromkeys(review.CATEGORIES, evaluation.HELD_OUT_PER_TYPE)
+    ids = [c["id"] for c in data["cases"] + data["reserve"]]
+    assert len(set(ids)) == len(ids)
 
 
 def test_long_gold_intervals_are_refused(study):

@@ -141,6 +141,24 @@ def sign_test(wins, losses):
     return min(1.0, 2 * tail)
 
 
+def interval(part, whole):
+    """Exact 95% (Clopper-Pearson) interval for a share."""
+
+    def solve(k, goal):
+        """The rate at which k or fewer successes have the probability `goal`."""
+        low, high = 0.0, 1.0
+        for _ in range(50):
+            p = (low + high) / 2
+            chance = sum(math.comb(whole, i) * p**i * (1 - p) ** (whole - i) for i in range(k + 1))
+            low, high = (p, high) if chance > goal else (low, p)
+        return low
+
+    return (
+        solve(part - 1, 0.975) if part else 0.0,
+        solve(part, 0.025) if part < whole else 1.0,
+    )
+
+
 def ratio(part, whole):
     return f"{part}/{whole} ({part / whole:.0%})" if whole else "n/a"
 
@@ -206,7 +224,7 @@ def report(folder):
         "# FrameCite evaluation",
         "",
         f"{len(cases)} {manifest['split']} questions, {len(rows)} answers, model "
-        f"{manifest['model']}. Scored by people who were not told which system produced an answer.",
+        f"{manifest['model']}. The reviewer page does not say which system produced an answer.",
         "",
         "Groups are small, so the figures by question type are descriptive.",
         "",
@@ -222,6 +240,12 @@ def report(folder):
         "questions, the answer says that the videos do not cover it. API errors count as failures.",
         lambda g: ratio(sum(map(won, g)), len(g)),
     )
+    ranges = []
+    for variant in VARIANTS:
+        found = group(variant)
+        low, high = interval(sum(map(won, found)), len(found))
+        ranges.append(f"{variant} {low:.0%} to {high:.0%}")
+    lines += [f"95% intervals over all questions: {', '.join(ranges)}.", ""]
     lines += table(
         "Required facts covered",
         "Facts of failed requests count as missed.",
@@ -321,10 +345,10 @@ def report(folder):
                 len(ratings(found)),
                 0.9,
             ),
-            "7 of 8 correct abstentions": (
+            "3 of 4 correct abstentions": (
                 sum(bool(r["score"] and r["score"]["abstained"]) for r in absent),
                 len(absent),
-                7 / 8,
+                0.75,
             ),
         }
         lines.append(

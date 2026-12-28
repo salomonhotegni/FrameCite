@@ -124,20 +124,33 @@ a real model cites the right frame is not known yet.
 | Evaluation from run to report | Two questions, six scripted answers, scored in the reviewer page with Chromium and Firefox |
 | Revision of claims without exact evidence | Automated tests only |
 
-## Hosted check of evidence (2026-12-27)
+## Development check (2026-12-27)
 
-GPT-4.1 mini on three MIT 6.006 lectures. Five development questions had references written by a
-person, four of them corrected with AI help before the run; three more visual questions had none. An
-AI assistant that knew which system had answered scored the answers and looked at every cited frame.
-This finds problems. It is not a blind study and supports no quality claim.
+Five questions about one MIT lecture, answered by all three modes (15 answers) with GPT-4.1 mini and
+scored by the author with AI help. Three lectures were searched.
 
-| System, same five questions | Right | Cost of all five |
-|---|---|---|
-| Speech only | 2 | EUR 0.006 |
-| Speech and descriptions | 4 | EUR 0.014 |
-| Thorough | 3 | EUR 0.126 |
+| Mode | Right | Claims supported by the cited section | Mean cost per answer |
+|---|---|---|---|
+| Speech only | 2 of 5 | 7 of 9 | EUR 0.0011 |
+| Speech and descriptions | 4 of 5 | 13 of 14 | EUR 0.0027 |
+| Thorough | 3 of 5 | 10 of 11 | EUR 0.0253 |
 
-| Thorough, cited frames shown to the user | Clearly show the claim | Partly | Do not |
+Speech and descriptions answered 4 of 5 correctly, Thorough 3, at about nine times the cost, so the
+cheaper mode became the default. The check guided development. It was not blind or independent, and is
+too small to measure accuracy. A held-out study is [planned](EVALUATION.md).
+
+- Speech only missed the labels on the board; the other two read them.
+- A transcription error ("get ad and set ad" for `get_at` and `set_at`) became an "add" operation in
+  one answer.
+- Asking the agent to search again when it reported missing evidence was tried and removed. It ran
+  three times, added about EUR 0.09 and improved no answer.
+
+## Cited frames (2026-12-27)
+
+An AI assistant looked at every frame that Thorough cited, for the five questions above and three more
+visual ones.
+
+| Cited frames shown to the user | Clearly show the claim | Partly | Do not |
 |---|---|---|---|
 | Up to three frames for any claim, eight questions | 17 | 9 | 12 |
 | One frame, only without a verified quote, same questions | 3 | 2 | 1 |
@@ -145,32 +158,5 @@ This finds problems. It is not a blind study and supports no quality claim.
 
 - Most of the drop in wrong frames comes from no longer showing frames beside verified quotes.
 - The effect of printing IDs is not established: the last two rows cover different questions.
-- Right answers in Thorough did not rise after the change (3 of 5 again).
-- Asking the agent to search again when it reported missing evidence was tried and removed. It ran
-  three times, added about EUR 0.09 and improved no answer.
-- The passage on resizing a dynamic array was missed by all three systems.
-
-## Author's scores for the same answers (2026-12-27)
-
-The project's author then scored the first run's 15 answers, five questions with each system, in the
-reviewer page. All five questions are about one lecture, and three lectures were searched. The answers
-were made before the changes to cited frames.
-
-| System | Right | Claims supported by the cited section | Mean cost per answer |
-|---|---|---|---|
-| Speech only | 2 of 5 | 7 of 9 | EUR 0.0011 |
-| Speech and descriptions | 4 of 5 | 13 of 14 | EUR 0.0027 |
-| Thorough | 3 of 5 | 10 of 11 | EUR 0.0253 |
-
-- Thorough was never right where speech and descriptions was wrong. The reverse happened once.
-- Speech only missed the labels on the board; the other two read them.
-- Two of the claims scored as unsupported, one from speech only and one from Thorough, repeat what the
-  lecturer says without explaining it. Their answers are wrong either way.
-- A transcription error ("get ad and set ad" for `get_at` and `set_at`) became an "add" operation in
-  one answer.
-
-These scores do not independently confirm the ones above. The author's first pass marked every answer
-right. An AI assistant then named six answers whose scores did not match their text, and the second
-pass changed those six. Checking times are left out: most were under eight seconds, too short to play
-the cited clips. There were no questions that the lectures leave unanswered, so wrongly answering
-those was not tested. Use these results to find problems, not as a measure of accuracy.
+- The answers in the check above were made before these changes. Right answers in Thorough did not rise
+  after them (3 of 5 again).

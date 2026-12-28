@@ -24,7 +24,7 @@ label.tick { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; } #
 @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); padding: 16px; } #watch { position: static; order: -1; height: auto; } #cues { flex: none; height: 240px; } header { position: static; } }
 </style>
 <header>
-  <select id="split" aria-label="Question set"><option value="dev">Development questions</option><option value="heldout">Held-out questions</option></select>
+  <select id="split" aria-label="Question set"><option value="dev">Development questions</option><option value="heldout">Held-out test questions</option></select>
   <button id="previous" type="button">Previous</button><select id="pick" aria-label="Question"></select><button id="next" type="button">Next</button>
   <span id="count" aria-live="polite"></span><button id="save" type="button" class="main">Download cases.jsonl</button>
 </header>
@@ -49,13 +49,19 @@ const GUIDE = {
   visual: ["Write facts that can only be seen, on the board or a slide, and mark where they are visible.", "The transcript alone does not give these facts."],
   temporal: ["Write facts about order or change. Mark at least two stages.", "I watched every stage, and the order is right."],
   cross_video: ["Write facts from at least two lectures and mark each one.", "The answer needs more than one lecture."],
-  absent: ["None of the chosen lectures may answer this question. Search the transcripts for related words and look through the boards.", "I checked every chosen lecture, and none of them answers it."],
+  absent: ["None of the chosen lectures may answer this question, but it should sound as if one could. Search the transcripts for related words and look through the boards.", "I checked every chosen lecture, and none of them answers it."],
 };
 const blank = (q) => ({ question: q.question, video_ids: videos.map((v) => v.id), facts: [""], evidence: [], confirmed: false, checked: false });
-let state = { split: "dev", id: null, work: {} }, pending = null, shown = videos[0].id, stopAt = null, current = null;
-// Work in this browser wins over the file the page was made from, which only fills gaps.
+let state = { split: "heldout", id: null, work: {} }, pending = null, shown = videos[0].id, stopAt = null, current = null;
+// Work in this browser wins over the file the page was made from, unless the file holds something
+// that this browser has neither read nor written, such as a correction made elsewhere.
 try { state = JSON.parse(localStorage.getItem(KEY)) || state; } catch { /* Private windows may refuse storage. */ }
-for (const c of data.cases) state.work[c.id] ??= { question: c.question, video_ids: c.video_ids, facts: c.required_facts.length ? c.required_facts : [""], evidence: c.evidence, confirmed: c.reviewed, checked: c.reviewed };
+if (!state.seen) { state.seen = {}; state.split = "heldout"; }
+const mark = (c) => JSON.stringify([c.question, c.video_ids, c.required_facts, c.evidence.map((e) => [e.video_id, e.start, e.end])]);
+for (const c of data.cases) if (!state.work[c.id] || !state.seen[c.id]?.includes(mark(c))) {
+  state.work[c.id] = { question: c.question, video_ids: c.video_ids, facts: c.required_facts.length ? c.required_facts : [""], evidence: c.evidence, confirmed: c.reviewed, checked: c.reviewed };
+  (state.seen[c.id] ??= []).push(mark(c));
+}
 
 const h = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.flat().filter((c) => c || c === 0)); return node; };
 const time = (s) => { const t = Math.round(s * 10) / 10, whole = Math.floor(t), rest = Math.round((t - whole) * 10), m = Math.floor(whole / 60), sec = String(whole % 60).padStart(2, "0") + (rest ? `.${rest}` : ""); return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}:${sec}` : `${m}:${sec}`; };
@@ -184,7 +190,8 @@ $("pick").onchange = (e) => go(e.target.value);
 const step = (by) => { const all = list(); go(all[all.findIndex((x) => x.id === state.id) + by].id); };
 $("previous").onclick = () => step(-1); $("next").onclick = () => step(1);
 $("save").onclick = () => {
-  const lines = questions.filter((x) => state.work[x.id]?.checked).map((x) => { const w = work(x), absent = x.category === "absent"; return JSON.stringify({ id: x.id, split: x.split, category: x.category, question: w.question.trim(), video_ids: w.video_ids, required_facts: absent ? [] : w.facts.map((f) => f.trim()).filter(Boolean), evidence: absent ? [] : w.evidence, answerable: !absent, reviewed: true }); });
+  const lines = questions.filter((x) => state.work[x.id]?.checked).map((x) => { const w = work(x), absent = x.category === "absent"; const c = { id: x.id, split: x.split, category: x.category, question: w.question.trim(), video_ids: w.video_ids, required_facts: absent ? [] : w.facts.map((f) => f.trim()).filter(Boolean), evidence: absent ? [] : w.evidence, answerable: !absent, reviewed: true }; (state.seen[x.id] ??= []).push(mark(c)); return JSON.stringify(c); });
+  keep();
   const url = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "application/x-ndjson" }));
   h("a", { href: url, download: "cases.jsonl" }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 };

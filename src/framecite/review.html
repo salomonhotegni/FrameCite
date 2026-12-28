@@ -28,7 +28,7 @@ button { padding: 6px 14px; background: var(--card); border: 1px solid var(--lin
   <section id="intro">
     <h1>Check these answers against the videos</h1>
     <p>Each answer was written by one of several systems. You are not told which one. If you recognise a pattern, ignore it and judge only what is in front of you.</p>
-    <p><strong>Step 1, timed.</strong> Open what each claim cites and decide whether the video supports it. Use Pause when you take a break. The clock also stops when you leave this tab.</p>
+    <p><strong>Step 1, timed.</strong> Play what each claim cites, all the way through, and decide whether the video supports it. You cannot go on before playing something for every claim. Use Pause when you take a break. The clock also stops when you leave this tab.</p>
     <p><strong>Step 2, not timed.</strong> Compare the answer with the facts it should contain.</p>
     <p>Judge the original picture and sound, not what you already know about the subject. Your scores are kept in this browser until you download them.</p>
     <label for="name">Your initials or reviewer number</label>
@@ -74,10 +74,11 @@ const choice = (name, value, text, picked, set) => h("label", {}, h("input", { t
 
 function claimBox(a, s, claim, i) {
   const exact = claim.points.some((p) => p.at !== null), set = (v) => { s.claims[i] = v; };
+  const listen = (p, at) => { (s.played ??= [])[i] = true; keep(); play(p.video_id, at); };
   return h("fieldset", {}, h("legend", {}, `Claim ${i + 1}`), h("p", {}, claim.text), claim.quote && h("q", {}, claim.quote),
     h("div", { className: "row" }, claim.points.map((p, n, all) => [
-      p.at !== null && h("button", { type: "button", onclick: () => play(p.video_id, p.at) }, `Play ${place(a, p)}${time(p.at)}`),
-      (all[n + 1]?.start !== p.start || all[n + 1].video_id !== p.video_id) && h("button", { type: "button", onclick: () => play(p.video_id, p.start) }, `Play ${place(a, p)}section ${time(p.start)} to ${time(p.end)}`)]).flat()),
+      p.at !== null && h("button", { type: "button", onclick: () => listen(p, p.at) }, `Play ${place(a, p)}${time(p.at)}`),
+      (all[n + 1]?.start !== p.start || all[n + 1].video_id !== p.video_id) && h("button", { type: "button", onclick: () => listen(p, p.start) }, `Play ${place(a, p)}section ${time(p.start)} to ${time(p.end)}`)]).flat()),
     exact && choice(`c${i}`, "exact", "Supported at the exact moment or words cited", s.claims[i], set),
     choice(`c${i}`, "section", exact ? "Supported, but only elsewhere in the cited section" : "Supported somewhere in the cited section", s.claims[i], set),
     choice(`c${i}`, "none", "Not supported by what is cited", s.claims[i], set));
@@ -107,6 +108,8 @@ function draw() {
   const next = () => {
     const open = first ? s.claims : [...s.facts, s.misleading, ...(a.answerable ? [] : [s.abstained])];
     if (open.includes("")) { problem.textContent = "Rate every item before you continue."; return; }
+    const skipped = first ? a.claims.findIndex((_, i) => !s.played?.[i]) : -1;
+    if (skipped >= 0) { problem.textContent = `Play what claim ${skipped + 1} cites before you continue.`; return; }
     if (first) { tick(); s.step = 2; }
     else {
       s.done = true;
