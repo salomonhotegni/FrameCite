@@ -222,10 +222,21 @@ framecite report runtime/eval/run-001
 The report compares answer quality, citation support, abstentions, verification time and cost by
 question type. The repository includes candidate questions, not fabricated gold annotations. Freezing
 requires 20 held-out questions, four of each type, with human-verified facts and timestamps.
-No answer-quality score is claimed until that review and the paid evaluation run occur. A small
-[development check](docs/VALIDATION.md#development-check-2026-12-27) guided the choice of the default mode.
 The CPU suite exercises real video decoding, indexing and playable clips with scripted
 provider responses; those are software checks, not a model benchmark.
+
+### Results
+
+In a first [held-out study](docs/VALIDATION.md#held-out-study-2026-12-30), the default mode answered
+5 of 20 questions correctly (95% interval 9% to 49%). The questions were fixed in advance and the
+answers were scored blind by one reviewer.
+
+- **Declining:** it recognized all 4 questions that the lectures do not cover.
+- **Answering:** it gave a complete, correct answer to 1 of the other 16.
+- **Citations:** the cited section supported 31 of its 41 claims.
+
+The main weakness is search, which often missed the right part of the lecture. Improving it comes next,
+followed by a new study with new questions.
 
 ## License and attribution
 

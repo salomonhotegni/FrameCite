@@ -137,7 +137,7 @@ scored by the author with AI help. Three lectures were searched.
 
 Speech and descriptions answered 4 of 5 correctly, Thorough 3, at about nine times the cost, so the
 cheaper mode became the default. The check guided development. It was not blind or independent, and is
-too small to measure accuracy. A held-out study is [planned](EVALUATION.md).
+too small to measure accuracy. The [held-out study](#held-out-study-2026-12-30) gave much lower results.
 
 - Speech only missed the labels on the board; the other two read them.
 - A transcription error ("get ad and set ad" for `get_at` and `set_at`) became an "add" operation in
@@ -160,3 +160,42 @@ visual ones.
 - The effect of printing IDs is not established: the last two rows cover different questions.
 - The answers in the check above were made before these changes. Right answers in Thorough did not rise
   after them (3 of 5 again).
+
+## Held-out study (2026-12-30)
+
+Twenty new questions about three MIT lectures, answered by all three modes with GPT-4.1 mini. The
+questions, facts and code were [frozen](EVALUATION.md) before any was asked. One reviewer who has not
+worked on FrameCite scored the answers without being told which mode wrote them.
+
+**The default mode, speech and descriptions, answered 5 of 20 correctly (25%, 95% interval 9% to
+49%).** It declined all four questions that the lectures do not cover, and got 1 of the other 16 fully
+right.
+
+| Measure | Speech only | Speech and descriptions | Thorough | Target |
+|---|---|---|---|---|
+| Correct, all questions | 4 of 20 | 5 of 20 | 3 of 20 | |
+| Correct, answerable questions | 0 of 16 | 1 of 16 | 0 of 16 | 80% |
+| Required facts stated | 2 of 43 | 7 of 43 | 6 of 43 | |
+| Claims supported by the cited section | 19 of 22 | 31 of 41 | 22 of 27 | 90% |
+| Uncovered questions declined | 4 of 4 | 4 of 4 | 4 of 4 | 3 of 4 |
+| Mean cost per completed answer | EUR 0.0011 | EUR 0.0020 | EUR 0.0288 | |
+
+An answer is correct only if it states every required fact and nothing in it misleads. Two Thorough
+requests got no reply from OpenAI and count as failed. One of its four refusals counts as wrong because it
+also gave a misleading running time. The differences between modes are too small to rank them.
+
+What went wrong in the default mode:
+
+- **Search:** for 11 of the 16 answerable questions, none of the first five results covered at least
+  half of a passage marked as evidence.
+- **Wrong passage:** asked what a hash function uses to choose a table position, it described the
+  parameters of one particular hash function and left out the key.
+- **Missing details:** answers were often general where the question needed the values or steps shown.
+- **Strict scoring explains only a little:** two answers missed one fact and were not misleading.
+  Counting both as correct would give 7 of 20.
+- **One unclear question:** it asked about "the illustrated sorting example" without saying which. The
+  answer described merge sort; the expected facts were about selection sort. It counts as wrong.
+
+Limits: the study is small, covers one course and one model, and had one reviewer, so agreement between
+reviewers is unknown. After the answers were recorded, the reviewer page's video player was fixed. The
+answers and scoring rules did not change.

@@ -2,9 +2,12 @@
 
 ## Current status
 
-Software fixtures and the blind review tools are implemented. The held-out study is **not yet run**.
-`evaluation/candidates.json` contains question candidates requiring video review, not gold
-answers. Do not describe those candidates or scripted tests as a completed held-out study.
+The first held-out study is complete: the questions were answered on 2026-12-28 and scored by
+2026-12-30. The default mode answered 5 of 20 correctly and met one of its three targets. See the
+[results](VALIDATION.md#held-out-study-2026-12-30). These questions have now been used, so a later
+version needs new ones.
+
+`evaluation/candidates.json` contains question candidates requiring video review, not gold answers.
 
 ## The study, fixed before any held-out answer exists
 
