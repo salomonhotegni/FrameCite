@@ -48,6 +48,8 @@ def progress_event(event, values, store):
     """Translate internal trace events into the public progress stream."""
     if event == "thinking":
         return {"stage": "writing" if values["final"] else "thinking"}
+    if event == "answer_model" and values["full_transcripts"]:
+        return {"stage": "reading"}
     if event == "search":
         return {
             "stage": "searched",
@@ -158,6 +160,7 @@ def create_app(settings=None, store=None, retriever=None, provider=None, with_ui
             "provider": settings.provider,
             "budget": store.budget(),
             "model": settings.model,
+            "answer_model": settings.answer_model,
             "configuration_sha256": settings.fingerprint(),
             "code_sha256": code,
             "local_inference": {

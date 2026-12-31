@@ -474,7 +474,7 @@ Two collections support the comparisons: `transcript` embeds speech only; `multi
 
 The encoder loads BGE-small lazily at a pinned revision, on CPU, with normalized vectors and remote model code disabled. Queries receive the BGE retrieval instruction prefix; indexed document text does not.
 
-Both BM25 and dense retrieval are restricted to the selected video IDs. Each contributes up to twenty candidates; reciprocal-rank fusion returns up to five final segments:
+Both BM25 and dense retrieval are restricted to the selected video IDs. Each contributes up to twenty candidates; reciprocal-rank fusion returns up to twelve final segments:
 
 ```python
 def rrf(rankings, k=60):
@@ -593,10 +593,10 @@ The current baselines are deliberately different workflows:
 | Variant | Retrieval | Answer-time evidence | Interaction |
 |---|---|---|---|
 | `transcript` | Spoken text | Retrieved transcripts | Final submission, possible repair |
-| `multimodal_rag` | Text + descriptions | Retrieved text + generated descriptions | Final submission, possible repair |
+| `multimodal_rag` | Text + descriptions | Full transcripts + retrieved descriptions | Final submission, possible repair |
 | `agent` | Text + descriptions | Inspected transcripts + original frames | Search / inspect / submit |
 
-Baselines may cite their supplied retrieved IDs without inspection. This comparison changes both evidence and workflow; it does not isolate image access perfectly.
+Baselines may cite their supplied IDs without inspection. The second reads the full transcripts with a separate answer model, unless the selection is too long. This comparison changes both evidence and workflow; it does not isolate image access perfectly.
 
 Whole-video summaries may be partial because three inspected intervals cannot cover every long video. The finalization tests ensure a summary can finish when its inspection budget is exhausted, instead of repeatedly requesting more evidence.
 

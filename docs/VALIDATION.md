@@ -161,6 +161,32 @@ visual ones.
 - The answers in the check above were made before these changes. Right answers in Thorough did not rise
   after them (3 of 5 again).
 
+## Full transcripts (2026-12-31)
+
+A development comparison of four versions of the default mode, on the 20 questions of the study below and
+six development questions, about 2.6 hours of lectures. [An AI model](EVALUATION.md#automatic-scoring)
+scored every answer. **These questions guided the changes, so this is not an independent result.**
+
+| Measure | GPT-4.1 mini, search | GPT-4.1 mini, search, told to be complete | GPT-6 Luna, search | GPT-6 Luna, full transcripts |
+|---|---|---|---|---|
+| Correct answers | 5 of 26 | 8 of 26 | 5 of 26 | 12 of 26 |
+| Required facts stated | 10 of 50 | 10 of 50 | 13 of 50 | 28 of 50 |
+| Misleading answers | 10 | 6 | 4 | 5 |
+| Claims supported by the cited section | 52 of 58 | 56 of 60 | 67 of 68 | 68 of 69 |
+| Uncovered questions declined | 3 of 4 | 4 of 4 | 3 of 4 | 4 of 4 |
+| Mean cost per answer | EUR 0.0039 | EUR 0.0042 | EUR 0.0013 | EUR 0.0079 |
+| Mean time per answer | 5.4 s | 5.6 s | 3.8 s | 6.2 s |
+
+All versions got the twelve best sections from search; the study below used five.
+
+- **Why search fell short:** the 22 answerable questions rely on 48 marked passages, and the twelve
+  sections contained 16 of them. Sixty sections would contain 30.
+- **Where the gain came from:** on questions with a missing passage, facts stated rose from 4 to 21 of 32
+  with the same model.
+- **Visual questions did not gain.** On the study's four, facts stated fell from 6 to 2 of 9, a small
+  sample. Visual descriptions still come from search.
+- **The extra instructions** added no facts and were not kept. With GPT-6 Luna they gave 14 of 50.
+
 ## Held-out study (2026-12-30)
 
 Twenty new questions about three MIT lectures, answered by all three modes with GPT-4.1 mini. The

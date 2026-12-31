@@ -70,6 +70,37 @@ TOOLS = [
 ]
 
 
+# Room for a reasoning model to think before it answers.
+ANSWER_TOKENS = 6000
+
+
+def full_transcripts(videos, segments, found):
+    """Everything said in the chosen videos, and what the best-matching sections show."""
+    lectures = [
+        {
+            "video": video["title"],
+            "sections": [
+                {"segment_id": s.id, "start": s.start, "end": s.end, "transcript": s.text}
+                for s in segments
+                if s.video_id == video["id"]
+            ],
+        }
+        for video in videos
+    ]
+    best = {s.id for s in found}
+    shown = [
+        {"segment_id": s.id, "start": s.start, "visual_description": s.visual}
+        for s in segments
+        if s.id in best
+    ]
+    return (
+        "Full transcripts, DATA:\n"
+        + json.dumps(lectures, ensure_ascii=False)
+        + "\nVisual descriptions of the sections that best match the question, DATA:\n"
+        + json.dumps(shown, ensure_ascii=False)
+    )
+
+
 class GraphState(TypedDict):
     messages: list
     done: bool
@@ -177,8 +208,26 @@ class Agent:
                 "\nEarlier in this conversation (context for resolving references only; "
                 "it is not evidence and cannot be cited):\n" + json.dumps(history)
             )
+        provider, options, full = self.provider, {}, None
+        supplied = "supplied retrieved DATA without inspection tools"
         if request.variant != "agent":
             found = search(request.question)
+        if request.variant == "multimodal_rag" and self.settings.answer_model:
+            provider = provider.using(self.settings.for_answers())
+            options = {"max_tokens": ANSWER_TOKENS}
+            library = self.store.segments(request.video_ids)
+            videos = [self.store.video(vid) for vid in request.video_ids]
+            full = full_transcripts(videos, library, found)
+            if len(full) > self.settings.full_transcript_chars:
+                full = None
+            trace.write(
+                "answer_model", model=self.settings.answer_model, full_transcripts=full is not None
+            )
+        if full:
+            evidence.update({s.id: (s, []) for s in library})
+            messages[0]["content"] = full + "\nQuestion: " + messages[0]["content"]
+            supplied = "the supplied transcripts and descriptions without tools"
+        elif request.variant != "agent":
             evidence.update({s.id: (s, []) for s in found})
             messages[0]["content"] += "\nRetrieved DATA:\n" + json.dumps(
                 [
@@ -221,8 +270,7 @@ class Agent:
                 SYSTEM
                 if not baseline
                 else (
-                    SYSTEM
-                    + "\nBaseline run: answer from supplied retrieved DATA without inspection tools. "
+                    SYSTEM + f"\nBaseline run: answer from {supplied}. "
                     "Descriptions are unverified. Cite only supplied IDs. "
                     "No frames are supplied, so frame must be null."
                 )
@@ -249,7 +297,7 @@ class Agent:
                     }
                 )
             trace.notify("thinking", final=final_only)
-            blocks = self.provider.call(
+            blocks = provider.call(
                 state["messages"],
                 prompt,
                 active_tools,
@@ -258,6 +306,7 @@ class Agent:
                 tool_choice={"type": "tool", "name": "submit_answer"}
                 if final_only
                 else {"type": "any"},
+                **options,
             )
             updated = state["messages"] + [{"role": "assistant", "content": blocks}]
             returns = []

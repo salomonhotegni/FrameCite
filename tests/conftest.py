@@ -21,6 +21,10 @@ class ScriptedProvider:
         self.steps = iter(steps)
         self.messages = []
 
+    def using(self, settings):
+        self.used = settings
+        return self
+
     def call(self, messages, system, tools, trace, deadline, **kwargs):
         trace.calls += 1
         self.messages.append(messages)

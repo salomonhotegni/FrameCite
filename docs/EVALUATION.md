@@ -139,6 +139,32 @@ agreed rows as `review-final.csv`, which takes precedence and is left out of the
 person is available, have at least a quarter of the answers scored twice. With one reviewer, say that
 agreement is unknown.
 
+## Automatic scoring
+
+`framecite judge runtime/eval/dev-002` scores a finished run with an AI model, `gpt-5.6-luna`, so that a
+change can be measured without a reviewer. It costs about EUR 0.004 per answer and saves `judge.csv`,
+in the reviewers' format. The model gets the shuffled answers without the system names, the required
+facts, and the transcript and four frames of each cited section. The report says when a model did the
+scoring. If the folder also has a person's scores, those count, and `agreement.md` compares the two.
+
+The model was compared with the reviewer of the first held-out study on 2026-12-30. Its instructions
+had been adjusted on half of the questions (30 answers), with `gpt-6-luna` as the judge. That model now
+writes the default mode's answers, and a model must not grade its own, so `gpt-5.6-luna` replaced it. The
+instructions stayed the same:
+
+| Agreement with the reviewer | Half used for the instructions | Other half |
+|---|---|---|
+| Answer correct or not | 30 of 30 | 26 of 28 |
+| Required fact stated or not | 92% | 93% |
+| Answer misleading or not | 70% | 71% |
+| Claim supported or not | 82% | 76% |
+
+- Use it to compare versions, mainly by facts stated. Its citation support is too generous: in the
+  other half it accepted 29 of 33 claims, the reviewer 23.
+- The other half held no fully correct answer to an answerable question and only two stated facts, so
+  it shows that the model rejects bad answers, not yet that it recognizes good ones.
+- A published result needs new questions, says that a model scored it, and has a person check a sample.
+
 ## Report
 
 `framecite report runtime/eval/run-001` writes `report.md`, by question type and system:
@@ -151,16 +177,19 @@ agreement is unknown.
 - **Verification time**: median per answer that makes claims.
 - **Cost**: mean per completed request, and the agent's extra cost for each additional correct
   answer. For the total billed or reserved, including failures, use the persisted ledger.
-- **First search**: one of the first five results covers at least half of a gold interval in the
-  correct video. This is computed from the trace, not scored by reviewers.
+- **First search**: one of the sections from the first search covers at least half of a gold interval
+  in the correct video. This is computed from the trace, not scored by reviewers. The first study
+  searched for five sections; later versions search for twelve. In the default mode this now only
+  affects the visual descriptions, because the model reads the full transcripts.
 - Paired wins and losses of the agent, API errors, agreement and every failed answer.
 
 Never silently discard failed questions.
 
 Targets: ≥80% on the 16 answerable questions, ≥90% supported cited claims, and at least
 3/4 correct abstentions. Subgroup n=4 is descriptive and too small for broad claims.
-Report sample counts and failure examples. The three systems share the generation model,
-but differ in evidence and workflow; the comparison does not isolate every component.
+Report sample counts and failure examples. The three systems differ in evidence and
+workflow, and the default mode also in its generation model, so the comparison does not isolate any one
+component. In the first study all three used the same model.
 
 The ten instruction-injection software fixtures only check that untrusted content cannot
 authorize foreign citations. Real model prompt-injection resistance needs separate hosted

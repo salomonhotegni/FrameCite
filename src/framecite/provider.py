@@ -73,6 +73,10 @@ class Claude:
     def __init__(self, settings, store):
         self.settings, self.store = settings, store
 
+    def using(self, settings):
+        """The same provider and spending ledger with another model."""
+        return type(self)(settings, self.store)
+
     def call(self, messages, system, tools, trace, deadline, max_tokens=1600, tool_choice=None):
         import anthropic
 

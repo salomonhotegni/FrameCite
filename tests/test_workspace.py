@@ -281,6 +281,9 @@ def test_lexical_ranking_ignores_segments_without_query_words(retriever, store):
     )
     # No segment contains "ending": the semantic match must win over the video's opening.
     assert [s.id for s in retriever.search("ending", [vid])] == [rows[4].id]
+    # Common words match nothing, and a plural matches its singular.
+    assert [s.id for s in retriever.search("to the", [vid])] == [rows[4].id]
+    assert rows[3].id in [s.id for s in retriever.search("What do hashes and functions do?", [vid])]
 
 
 def test_moment_search_is_free_and_cue_precise(make_client, indexed):
@@ -371,6 +374,42 @@ def test_default_mode_answers_from_speech_and_descriptions(make_client, indexed)
     assert "visual_description" in provider.messages[0][0]["content"]
     choices = client.get("/").text.split('<select id="variant"')[1]
     assert choices.split('<option value="')[1].startswith("multimodal_rag")
+
+
+def test_default_mode_reads_full_transcripts_with_its_own_model(
+    settings, store, retriever, indexed
+):
+    vid, segment, _ = indexed
+    # Never indexed, so search cannot find it.
+    missed = segment.model_copy(
+        update={"id": f"{vid}-0001", "text": "Zebras.", "visual": "Z slide"}
+    )
+    store.put_segment(missed)
+    question = "What is an array?"
+
+    def ask(variant="multimodal_rag"):
+        provider = ScriptedProvider(agent_steps(missed)[-1:] * 2)
+        request = AskRequest(question=question, video_ids=[vid], variant=variant)
+        try:
+            Agent(settings, store, retriever, provider).ask(request)
+        except FrameCiteError as error:
+            assert error.code == "invalid_output"  # The citation was refused, twice.
+            return provider, False
+        return provider, True
+
+    provider, accepted = ask()
+    sent = provider.messages[0][0]["content"]
+    assert accepted and "Zebras." in sent and sent.endswith(question)
+    assert segment.visual in sent and missed.visual not in sent  # Descriptions come from search.
+    assert provider.used.model == "gpt-6-luna" and provider.used.input_usd_per_million == 0.1
+
+    settings.full_transcript_chars = 10  # Too long: only what search finds can be cited.
+    provider, accepted = ask()
+    assert not accepted and "Zebras." not in provider.messages[0][0]["content"]
+    assert provider.used.model == "gpt-6-luna"
+
+    provider, accepted = ask("transcript")
+    assert not accepted and not hasattr(provider, "used")
 
 
 def test_unsaved_answers_stay_out_of_history(make_client, indexed):

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import httpx
 
+from . import review
 from .config import Settings
 
 
@@ -35,9 +36,16 @@ def main():
     )
     evaluate.add_argument("cases")
     evaluate.add_argument("--split", choices=["dev", "heldout"], default="heldout")
+    evaluate.add_argument(
+        "--variants", nargs="+", choices=review.VARIANTS, default=list(review.VARIANTS)
+    )
     evaluate.add_argument("--freeze", help="Required for held-out questions")
     evaluate.add_argument("--output", required=True)
     evaluate.add_argument("--api", default="http://127.0.0.1:8000")
+    judge = commands.add_parser(
+        "judge", help="Score a finished run with an AI model. Makes paid model calls"
+    )
+    judge.add_argument("folder")
     report = commands.add_parser("report", help="Combine the scored review*.csv files")
     report.add_argument("folder")
     commands.add_parser("doctor", help="Check local prerequisites without paid calls")
@@ -68,6 +76,7 @@ def main():
                     "provider": settings.provider,
                     "data_dir": str(settings.data_dir.resolve()),
                     "model": settings.model,
+                    "answer_model": settings.answer_model,
                     "local_inference": diagnostics(settings),
                 },
                 indent=2,
@@ -83,13 +92,26 @@ def main():
         except ValueError as exc:
             parser.error(str(exc))
         print(f"Open {Path(args.output).resolve()} in a browser")
+    elif args.command == "judge":
+        from . import judge as scorer
+
+        settings.prepare()
+        scored, spent = scorer.run(args.folder, settings)
+        print(f"Scored {scored} answers for about €{spent:.3f}")
+        if any(Path(args.folder).glob("review*.csv")):
+            lines = scorer.agreement(args.folder)
+            (Path(args.folder) / "agreement.md").write_text("\n".join(lines) + "\n", "utf-8")
+            print("\n".join(lines[:12]))
+        review.report(args.folder)
     elif args.command in {"freeze", "evaluate", "report"}:
-        from . import evaluation, review
+        from . import evaluation
 
         if args.command == "freeze":
             evaluation.freeze(args.cases, args.output, settings)
         elif args.command == "evaluate":
-            evaluation.run(args.cases, args.freeze, args.output, args.api, args.split)
+            evaluation.run(
+                args.cases, args.freeze, args.output, args.api, args.split, args.variants
+            )
         else:
             review.report(args.folder)
     else:

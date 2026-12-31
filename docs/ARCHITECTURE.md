@@ -17,7 +17,16 @@ Each segment has a stable ID, video ID, start/end, transcript, generated visual 
 and observed frame times. Separate Qdrant collections hold transcript-only and multimodal
 embeddings. BGE-small uses a pinned revision and defaults to CPU. BM25 is computed over the selected
 video subset. Reciprocal-rank fusion combines the top twenty from each retriever and
-returns five distinct segments. Gold answers and evaluation labels never enter this path.
+returns twelve distinct segments. BM25 ignores common English words and plural endings. Gold answers
+and evaluation labels never enter this path.
+
+The default mode does not depend on search for speech. The answer model (`FRAMECITE_ANSWER_MODEL`)
+receives every transcript section of the chosen videos and may cite any of them. Search only chooses the
+twelve sections whose visual descriptions are added. If the transcripts exceed
+`FRAMECITE_FULL_TRANSCRIPT_CHARS` (400,000 characters, about five hours of speech), or no answer model is
+set, the model receives the twelve sections alone. The trace records which happened (`answer_model`). The
+measurements behind this are in [validation](VALIDATION.md#full-transcripts-2026-12-31); selections
+longer than 2.6 hours have not been measured.
 
 Local inference uses independent PyTorch/CTranslate2 device resolution through
 `hardware.py`. CPU, explicit CUDA, and automatic CUDA with a bounded CPU fallback are
@@ -29,7 +38,7 @@ The LangGraph reasoning node calls provider tools, validates their arguments and
 them sequentially. Inspection exposes neighboring segment IDs and actual evidence.
 The final answer schema is also a provider tool. Pydantic checks it; application validation
 checks provenance and source bounds. A single repair is allowed. Inference errors do not
-masquerade as abstentions. Baselines use one retrieval pass and final-answer generation
+masquerade as abstentions. The two quick modes use one retrieval pass and final-answer generation
 (plus a repair only if the output is invalid).
 
 The public API uses a 120-second timeout. The synchronous worker also checks its absolute

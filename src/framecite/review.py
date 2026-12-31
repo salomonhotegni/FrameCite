@@ -16,6 +16,7 @@ FIELDS = ["review_id", "reviewer", "claims", "facts", "misleading", "abstained",
 # How a reviewer rates one claim against its citation.
 EXACT, SECTION, NONE = "exact", "section", "none"
 FINAL = "review-final.csv"
+JUDGE = "judge.csv"  # An AI model's scores. Used only where no person has scored the run.
 
 
 def points(claim, sources):
@@ -73,12 +74,12 @@ def write_packet(folder, cases, records, videos, base_url, rng=None):
     (folder / "review.json").write_text(json.dumps(packet, indent=2), encoding="utf-8")
 
 
-def read_reviews(folder, packet):
+def read_reviews(folder, packet, pattern="review*.csv"):
     """Validated scores by answer, in file order, with the adjudicated file first."""
     answers = {a["review_id"]: a for a in packet["answers"]}
-    paths = sorted(folder.glob("review*.csv"), key=lambda p: (p.name != FINAL, p.name))
+    paths = sorted(folder.glob(pattern), key=lambda p: (p.name != FINAL, p.name))
     if not paths:
-        raise ValueError("No review*.csv files in this folder")
+        raise ValueError(f"No {pattern} files in this folder")
     reviews = {review_id: [] for review_id in answers}
     for path in paths:
         with path.open(newline="", encoding="utf-8-sig") as f:
@@ -114,6 +115,7 @@ def read_reviews(folder, packet):
                     "pointed": sum(exact_allowed),
                     "facts": [int(f) for f in facts],
                     "success": right and row["misleading"] == "0",
+                    "misleading": row["misleading"] == "1",
                     "abstained": row["abstained"] == "1",
                     "seconds": None if math.isnan(seconds) else seconds,
                     "notes": (row["notes"] or "").strip(),
@@ -174,7 +176,9 @@ def report(folder):
         raise ValueError("This run is not complete: run `framecite evaluate` again to finish it")
     load = lambda name: json.loads((folder / name).read_text(encoding="utf-8"))  # noqa: E731
     key, cases, manifest = load("key.json"), load("cases.json"), load("run.json")
-    reviews = read_reviews(folder, load("review.json"))
+    variants = [v for v in VARIANTS if v in manifest.get("variants", VARIANTS)]
+    by_model = (folder / JUDGE).is_file() and not any(folder.glob("review*.csv"))
+    reviews = read_reviews(folder, load("review.json"), JUDGE if by_model else "review*.csv")
     records = {}
     for line in (folder / "outputs.jsonl").read_text(encoding="utf-8").splitlines():
         record = json.loads(line)
@@ -213,10 +217,10 @@ def report(folder):
 
     def table(title, note, cell):
         names = [*present, "all"]
-        lines = [f"## {title}", "", note, "", "| Questions | " + " | ".join(VARIANTS) + " |"]
-        lines.append("|---" * (len(VARIANTS) + 1) + "|")
+        lines = [f"## {title}", "", note, "", "| Questions | " + " | ".join(variants) + " |"]
+        lines.append("|---" * (len(variants) + 1) + "|")
         for name in names:
-            found = [group(v, None if name == "all" else name) for v in VARIANTS]
+            found = [group(v, None if name == "all" else name) for v in variants]
             lines.append(f"| {name} | " + " | ".join(cell(g) for g in found) + " |")
         return [*lines, ""]
 
@@ -229,6 +233,8 @@ def report(folder):
         "Groups are small, so the figures by question type are descriptive.",
         "",
     ]
+    if by_model:
+        lines += ["**Scored by an AI model, not by a person.**", ""]
     if manifest["split"] == "dev":
         lines += [
             "**Development questions: use these to refine the system, not to claim quality.**",
@@ -241,7 +247,7 @@ def report(folder):
         lambda g: ratio(sum(map(won, g)), len(g)),
     )
     ranges = []
-    for variant in VARIANTS:
+    for variant in variants:
         found = group(variant)
         low, high = interval(sum(map(won, found)), len(found))
         ranges.append(f"{variant} {low:.0%} to {high:.0%}")
@@ -278,19 +284,21 @@ def report(folder):
     lines += table("Cost", "Mean estimated cost of a completed request.", mean_cost)
     lines += table(
         "First search",
-        "One of the five first results covers at least half of a gold interval.",
+        "One of the sections from the first search covers at least half of a gold interval.",
         lambda g: ratio(
             sum(r["first_search_hit"] is True for r in g),
             sum(r["first_search_hit"] is not None for r in g),
         ),
     )
 
-    lines += ["## When the agent earns its cost", ""]
-    lines.append(
-        "Answers to the same question compared in pairs. The last column is the extra cost of the "
-        "agent for each additional correct answer."
-    )
-    for other in VARIANTS[:2]:
+    others = [v for v in variants if v != "agent"] if "agent" in variants else []
+    if others:
+        lines += ["## When the agent earns its cost", ""]
+        lines.append(
+            "Answers to the same question compared in pairs. The last column is the extra cost of "
+            "the agent for each additional correct answer."
+        )
+    for other in others:
         lines += ["", f"### agent against {other}", ""]
         lines += [
             "| Questions | Only agent right | Only other right | Both | Neither | Extra cost |"
@@ -310,8 +318,8 @@ def report(folder):
         lines += ["", f"Exact sign test over all questions: p = {sign_test(wins, losses):.3f}."]
 
     lines += ["", "## Evidence, speed and errors", ""]
-    lines += ["| Measure | " + " | ".join(VARIANTS) + " |", "|---" * (len(VARIANTS) + 1) + "|"]
-    groups = [group(v) for v in VARIANTS]
+    lines += ["| Measure | " + " | ".join(variants) + " |", "|---" * (len(variants) + 1) + "|"]
+    groups = [group(v) for v in variants]
     kinds = [
         Counter(c["evidence"] for r in g if r["score"] for c in r["output"]["claims"])
         for g in groups
@@ -335,7 +343,7 @@ def report(folder):
     lines += [f"| {name} | " + " | ".join(cells) + " |" for name, cells in measures.items()]
 
     lines += ["", "## Targets", ""]
-    for variant, found in zip(VARIANTS, groups):
+    for variant, found in zip(variants, groups):
         answerable = [r for r in found if r["category"] != "absent"]
         absent = [r for r in found if r["category"] == "absent"]
         checks = {
@@ -388,7 +396,8 @@ def report(folder):
         if split:
             lines.append(f"- Different verdicts, settle these in {FINAL}: {', '.join(split)}")
     else:
-        lines.append("Each answer was scored by one person, so agreement is unknown.")
+        who = "an AI model" if by_model else "one person"
+        lines.append(f"Each answer was scored by {who}, so agreement is unknown.")
 
     lines += ["", "## Failed answers", ""]
     if all(map(won, rows)):

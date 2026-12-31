@@ -11,6 +11,22 @@ def words(text):
     return re.findall(r"\w+", text.lower())
 
 
+COMMON = frozenset(
+    "a an and are as at be been but by can could did do does for from had has have how in into is it "
+    "its of on or should than that the their them then there these they this those to was were what "
+    "when where which who why will with would".split()
+)
+
+
+def terms(text):
+    """Words that can tell sections apart: no common ones, and plurals match their singular."""
+    return [
+        w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
+        for w in words(text)
+        if w not in COMMON
+    ]
+
+
 def rrf(rankings, k=60):
     scores = {}
     for ranking in rankings:
@@ -89,7 +105,7 @@ class Retriever:
                     wait=True,
                 )
 
-    def search(self, query, video_ids, mode="multimodal", limit=5):
+    def search(self, query, video_ids, mode="multimodal", limit=12):
         from qdrant_client import models
 
         with self.lock:
@@ -97,12 +113,12 @@ class Retriever:
             if not segments:
                 return []
             texts = [s.text + ("\n" + s.visual if mode == "multimodal" else "") for s in segments]
-            corpus = [words(t) or ["__empty__"] for t in texts]
-            terms = words(query)
-            scores = BM25Okapi(corpus).get_scores(terms)
+            corpus = [terms(t) or ["__empty__"] for t in texts]
+            wanted = terms(query)
+            scores = BM25Okapi(corpus).get_scores(wanted)
             # Only segments sharing a query word may earn lexical rank. Otherwise ties at zero
             # would hand the start of the video as much weight as the best semantic matches.
-            matching = [i for i, tokens in enumerate(corpus) if not set(terms).isdisjoint(tokens)]
+            matching = [i for i, tokens in enumerate(corpus) if not set(wanted).isdisjoint(tokens)]
             lexical = [segments[i].id for i in sorted(matching, key=lambda i: -scores[i])[:20]]
             dense = self.client.query_points(
                 mode,
