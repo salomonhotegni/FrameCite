@@ -1,6 +1,7 @@
 """A page on which a person checks candidate questions against the original videos.
 
-It proposes nothing: facts and times must come from the person, not from the system under test.
+It proposes no answers: facts and times must come from the person, not from the system under test.
+A candidate may only say where to start watching.
 """
 
 import json
@@ -20,6 +21,16 @@ def youtube_id(url):
     if parts.hostname in {"youtube.com", "www.youtube.com", "m.youtube.com"}:
         return parse_qs(parts.query).get("v", [None])[0]
     return None
+
+
+def starts(candidate, videos):
+    """Where to start watching: "corpus-id@12:30" becomes a library video and seconds."""
+    for place in candidate.get("look", []):
+        lecture, _, at = place.partition("@")
+        if lecture not in videos:
+            raise ValueError(f"{candidate['id']} names a lecture not in the corpus: {lecture}")
+        minutes, seconds = at.split(":")
+        yield {"video_id": videos[lecture], "start": int(minutes) * 60 + int(seconds)}
 
 
 def corpus_videos(client, base_url, corpus, cases):
@@ -68,12 +79,16 @@ def build(candidates_path, corpus_path, cases_path, output, base_url):
         raise ValueError(f"Not among the candidate questions: {', '.join(sorted(unknown))}")
     with httpx.Client(timeout=60, trust_env=False) as client:
         videos = corpus_videos(client, base_url, corpus, cases)
+    ids = {entry.get("corpus_id"): v["id"] for entry, v in zip(corpus, videos, strict=True)}
     fields = ("id", "split", "category", "question")
     data = {
         "api": base_url,
         "max_seconds": MAX_GOLD_SECONDS,
         "videos": videos,
-        "questions": [{field: c[field] for field in fields} for c in candidates],
+        "questions": [
+            {field: c[field] for field in fields} | {"look": list(starts(c, ids))}
+            for c in candidates
+        ],
         "cases": [c.model_dump() for c in cases],
     }
     # "<" is escaped so that no transcript can close the script element that carries the data.

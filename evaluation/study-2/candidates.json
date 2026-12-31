@@ -1,0 +1,182 @@
+{
+  "status": "UNVERIFIED CANDIDATES for the second study, drafted by an AI assistant from the lectures' transcripts and pictures. `look` says where a person may start watching. Facts and times must come from that person.",
+  "cases": [
+    {
+      "id": "s2-spoken-01",
+      "split": "heldout",
+      "category": "spoken",
+      "question": "Why does adding an item at the end of a static array take linear time, even though no item has to shift?",
+      "look": [
+        "mit-6006-2020-lecture02@27:10"
+      ]
+    },
+    {
+      "id": "s2-spoken-02",
+      "split": "heldout",
+      "category": "spoken",
+      "question": "How can a linked list return its last item in constant time, and what has to be kept up to date?",
+      "look": [
+        "mit-6006-2020-lecture02@32:30"
+      ]
+    },
+    {
+      "id": "s2-spoken-03",
+      "split": "heldout",
+      "category": "spoken",
+      "question": "What is the difference between a destructive sort and an in-place sort?",
+      "look": [
+        "mit-6006-2020-lecture03@19:55"
+      ]
+    },
+    {
+      "id": "s2-spoken-04",
+      "split": "heldout",
+      "category": "spoken",
+      "question": "Why does the hashing lecture choose a hash function at random instead of using a fixed one?",
+      "look": [
+        "mit-6006-2020-lecture04@37:20"
+      ]
+    },
+    {
+      "id": "s2-visual-01",
+      "split": "heldout",
+      "category": "visual",
+      "question": "In the linked-list drawing in Lecture 2, how is the end of the list shown in the last node, and what word is written next to it?",
+      "look": [
+        "mit-6006-2020-lecture02@22:00"
+      ]
+    },
+    {
+      "id": "s2-visual-02",
+      "split": "heldout",
+      "category": "visual",
+      "question": "In Lecture 3's table comparing an array with a sorted array, what costs are shown for find_prev and find_next in each of the two?",
+      "look": [
+        "mit-6006-2020-lecture03@15:40",
+        "mit-6006-2020-lecture03@18:00"
+      ]
+    },
+    {
+      "id": "s2-visual-03",
+      "split": "heldout",
+      "category": "visual",
+      "question": "In the merge drawing in Lecture 3, where are the arrows labelled i and j drawn, and which value does each one point at?",
+      "look": [
+        "mit-6006-2020-lecture03@46:50"
+      ]
+    },
+    {
+      "id": "s2-visual-04",
+      "split": "heldout",
+      "category": "visual",
+      "question": "In the decision-tree drawing in Lecture 4, which comparison symbol is in the top node, and which letters label its left and right branches?",
+      "look": [
+        "mit-6006-2020-lecture04@7:20"
+      ]
+    },
+    {
+      "id": "s2-temporal-01",
+      "split": "heldout",
+      "category": "temporal",
+      "question": "Which sorting algorithms does Lecture 3 go through, in order, and which one does it skip?",
+      "look": [
+        "mit-6006-2020-lecture03@21:30",
+        "mit-6006-2020-lecture03@26:20",
+        "mit-6006-2020-lecture03@41:00"
+      ]
+    },
+    {
+      "id": "s2-temporal-02",
+      "split": "heldout",
+      "category": "temporal",
+      "question": "What steps does the lecturer take, in order, to insert a new first item into a linked list?",
+      "look": [
+        "mit-6006-2020-lecture02@29:30"
+      ]
+    },
+    {
+      "id": "s2-temporal-03",
+      "split": "heldout",
+      "category": "temporal",
+      "question": "In the two-finger example that merges 1, 5, 6, 7 with 2, 3, 4, 9, which two values are placed first, and which finger moves after the first one?",
+      "look": [
+        "mit-6006-2020-lecture03@43:50"
+      ]
+    },
+    {
+      "id": "s2-temporal-04",
+      "split": "heldout",
+      "category": "temporal",
+      "question": "In the calculation of the expected chain length, how is the case j = i handled, what is used for the other cases, and what result is reached?",
+      "look": [
+        "mit-6006-2020-lecture04@49:35"
+      ]
+    },
+    {
+      "id": "s2-cross_video-01",
+      "split": "heldout",
+      "category": "cross_video",
+      "question": "What weakness of linked lists does Lecture 2 explain, and how does Lecture 4 use linked lists despite it?",
+      "look": [
+        "mit-6006-2020-lecture02@31:05",
+        "mit-6006-2020-lecture04@28:25",
+        "mit-6006-2020-lecture04@31:00"
+      ]
+    },
+    {
+      "id": "s2-cross_video-02",
+      "split": "heldout",
+      "category": "cross_video",
+      "question": "How do Lecture 2 and Lecture 4 each use the machine word size?",
+      "look": [
+        "mit-6006-2020-lecture02@14:50",
+        "mit-6006-2020-lecture04@21:45"
+      ]
+    },
+    {
+      "id": "s2-cross_video-03",
+      "split": "heldout",
+      "category": "cross_video",
+      "question": "What happens when an item is inserted with a key that is already in the set, according to Lectures 3 and 4, and what does the insertion cost in an unsorted array and in a direct access array?",
+      "look": [
+        "mit-6006-2020-lecture03@5:43",
+        "mit-6006-2020-lecture03@13:35",
+        "mit-6006-2020-lecture04@16:40"
+      ]
+    },
+    {
+      "id": "s2-cross_video-04",
+      "split": "heldout",
+      "category": "cross_video",
+      "question": "Which sums appear in the cost of resizing a dynamic array in Lecture 2 and in the cost of selection sort in Lecture 3, and what does each add up to?",
+      "look": [
+        "mit-6006-2020-lecture02@43:20",
+        "mit-6006-2020-lecture03@38:50"
+      ]
+    },
+    {
+      "id": "s2-absent-01",
+      "split": "heldout",
+      "category": "absent",
+      "question": "How does heap sort build its heap?"
+    },
+    {
+      "id": "s2-absent-02",
+      "split": "heldout",
+      "category": "absent",
+      "question": "At what load factor does Python resize its dictionaries?"
+    },
+    {
+      "id": "s2-absent-03",
+      "split": "heldout",
+      "category": "absent",
+      "question": "How do you reverse a linked list in place?"
+    },
+    {
+      "id": "s2-absent-04",
+      "split": "heldout",
+      "category": "absent",
+      "question": "How does a Bloom filter decide that a key might be in the set?"
+    }
+  ]
+}

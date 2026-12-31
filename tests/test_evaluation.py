@@ -241,12 +241,13 @@ def test_interval_matches_known_values():
     assert [round(x, 3) for x in review.interval(0, 20)] == [0.0, 0.168]
 
 
-def test_candidates_match_the_study():
-    path = Path(__file__).parents[1] / "evaluation" / "candidates.json"
+@pytest.mark.parametrize("name", ["candidates.json", "study-2/candidates.json"])
+def test_candidates_match_the_study(name):
+    path = Path(__file__).parents[1] / "evaluation" / name
     data = json.loads(path.read_text(encoding="utf-8"))
     held_out = Counter(c["category"] for c in data["cases"] if c["split"] == "heldout")
     assert held_out == dict.fromkeys(review.CATEGORIES, evaluation.HELD_OUT_PER_TYPE)
-    ids = [c["id"] for c in data["cases"] + data["reserve"]]
+    ids = [c["id"] for c in data["cases"] + data.get("reserve", [])]
     assert len(set(ids)) == len(ids)
 
 
@@ -271,7 +272,12 @@ def lecture(settings, store, retriever, video, monkeypatch, tmp_path):
     monkeypatch.setattr(annotate.httpx, "Client", lambda **_: client)
 
     def build(*urls):
-        corpus = {"videos": [{"title": f"Lecture {i}", "url": u} for i, u in enumerate(urls)]}
+        corpus = {
+            "videos": [
+                {"corpus_id": f"L{i}", "title": f"Lecture {i}", "url": u}
+                for i, u in enumerate(urls)
+            ]
+        }
         (tmp_path / "corpus.json").write_text(json.dumps(corpus))
         names = ("candidates.json", "corpus.json", "cases.jsonl", "out/page.html")
         annotate.build(*(tmp_path / name for name in names), API)
@@ -301,6 +307,17 @@ def test_annotation_page_contains_lectures_and_earlier_work(lecture):
 def test_annotation_page_names_missing_lectures(lecture):
     with pytest.raises(ValueError, match="Lecture 1: https://youtu.be/other"):
         lecture("https://youtu.be/abc", "https://youtu.be/other")
+
+
+def test_annotation_page_says_where_to_start_watching(lecture):
+    path = lecture.folder / "candidates.json"
+    case = json.loads(path.read_text())["cases"][0]
+    path.write_text(json.dumps({"cases": [case | {"look": ["L0@12:30"]}]}))
+    places = lecture("https://youtu.be/abc")["questions"][0]["look"]
+    assert places == [{"video_id": lecture.video, "start": 750}]
+    path.write_text(json.dumps({"cases": [case | {"look": ["L9@12:30"]}]}))
+    with pytest.raises(ValueError, match="d1 names a lecture not in the corpus: L9"):
+        lecture("https://youtu.be/abc")
 
 
 def scored(stated=True, support="exact", misleading=False, facts=1, claims=1):

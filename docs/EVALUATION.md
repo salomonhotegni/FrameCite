@@ -53,10 +53,23 @@ against the whole selected library, not just the initial retrieval results.
 
 3. For each question, write the facts a correct answer must state and mark where they are shown or
    said. The page plays the lectures, searches their transcripts and checks each entry against the
-   rules here. It suggests nothing, and nobody should ask FrameCite or another AI for the facts:
+   rules here. It suggests no answers, and nobody should ask FrameCite or another AI for the facts:
    the reference must not come from the kind of system it judges.
 4. Download `cases.jsonl` and save it as `evaluation/cases.jsonl`. It contains only the questions
    marked as checked.
+
+A candidate may have a `look` list, such as `"mit-6006-2020-lecture03@15:40"`. The page then offers a
+button that plays the lecture from there. It is a place to start watching, not a proposed interval.
+
+For the second study, whose questions are in `evaluation/study-2/candidates.json`, use:
+
+```sh
+framecite annotate --candidates evaluation/study-2/candidates.json \
+  --cases evaluation/study-2/cases.jsonl --output runtime/annotate-2.html
+```
+
+An AI assistant drafted these questions from the transcripts and pictures of the lectures. It did not
+use FrameCite's search, descriptions or answers, and it gives no facts.
 
 Unfinished work stays in that browser. To continue elsewhere, or to change checked questions, run
 `framecite annotate` again: it starts from `evaluation/cases.jsonl`. Where the two differ, the page

@@ -68,6 +68,8 @@ const time = (s) => { const t = Math.round(s * 10) / 10, whole = Math.floor(t), 
 const seconds = (text) => /^(\d+:)?(\d+:)?\d+(\.\d+)?$/.test(text.trim()) ? text.trim().split(":").reduce((sum, part) => sum * 60 + Number(part), 0) : NaN;
 const video = (id) => videos.find((v) => v.id === id), short = (id) => video(id).title.split(":")[0];
 const list = () => questions.filter((q) => q.split === state.split), q = () => questions.find((x) => x.id === state.id);
+// The two studies share this browser's memory, and a study may have no questions of the stored set.
+const sets = new Set(questions.map((q) => q.split)); if (!sets.has(state.split)) state.split = questions[0].split;
 const work = (question = q()) => state.work[question.id] ??= blank(question);
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { $("count").textContent = "This browser cannot keep your work. Download it before you close the page."; } };
 // Any edit withdraws the check, so nothing is exported that was changed after it was checked.
@@ -117,6 +119,7 @@ function draw() {
     h("p", { className: "soft" }, "Work from the lectures alone. Do not ask FrameCite, or another AI, for the answer."),
     h("h2", {}, "Question"), h("textarea", { id: "question", rows: 2, value: w.question, ariaLabel: "Question", oninput: (e) => edit(() => { w.question = e.target.value; }) }),
     h("p", { className: "soft" }, "If the lectures do not fit this question, write another of the same type."),
+    question.look.length > 0 && h("div", { className: "row" }, h("span", {}, "Where to start watching:"), ...question.look.map((l) => h("button", { type: "button", onclick: () => { $("find").value = ""; play(l.video_id, l.start); cues(); } }, `${short(l.video_id)} at ${time(l.start)}`))),
     h("h2", {}, "Lectures to ask about"), ...videos.map((v) => h("label", { className: "tick" }, h("input", { type: "checkbox", checked: w.video_ids.includes(v.id), onchange: (e) => edit(() => { w.video_ids = videos.map((x) => x.id).filter((id) => (id === v.id ? e.target.checked : w.video_ids.includes(id))); }) }), v.title)),
     ...(absent ? [] : [
       h("h2", {}, "Facts"), ...facts(), h("button", { type: "button", onclick: () => { edit(() => w.facts.push("")); draw(); $("form").querySelector(`[aria-label="Fact ${w.facts.length}"]`).focus(); } }, "Add a fact"),
@@ -185,6 +188,7 @@ $("to").onclick = () => {
 $("lecture").replaceChildren(...videos.map((v) => h("option", { value: v.id }, v.title)));
 $("lecture").onchange = (e) => { $("find").value = ""; open(e.target.value); cues(); };
 $("find").oninput = cues;
+$("split").hidden = sets.size < 2;
 $("split").onchange = (e) => { state.split = e.target.value; go((list().find((x) => !state.work[x.id]?.checked) ?? list()[0]).id); };
 $("pick").onchange = (e) => go(e.target.value);
 const step = (by) => { const all = list(); go(all[all.findIndex((x) => x.id === state.id) + by].id); };
