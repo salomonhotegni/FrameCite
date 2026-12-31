@@ -25,6 +25,25 @@ def test_provider_defaults_and_secret_exclusion():
     assert other.output_usd_per_million == 5
 
 
+def test_answer_model_is_a_default_only_beside_the_default_model():
+    cfg = Settings(_env_file=None)
+    answers = cfg.for_answers()
+    assert (answers.model, answers.input_usd_per_million) == ("gpt-6-luna", 0.1)
+    assert cfg.model == "gpt-4.1-mini-2025-04-14"  # Everything else keeps its model.
+    prices = {"input_usd_per_million": 1, "output_usd_per_million": 2}
+    assert Settings(provider="anthropic", _env_file=None).answer_model is None
+    assert Settings(model="custom", **prices, _env_file=None).answer_model is None
+    with pytest.raises(ValueError, match="answer models require"):
+        Settings(answer_model="custom", _env_file=None)
+
+
+def test_answers_are_charged_at_their_own_price(settings, store):
+    provider = OpenAIProvider(settings, store)
+    other = provider.using(settings.for_answers())
+    assert other.store is store and other.cost(1_000_000, 0) == pytest.approx(0.1 * 1.1 * 1.2)
+    assert provider.cost(1_000_000, 0) == pytest.approx(0.4 * 1.1 * 1.2)
+
+
 def test_tool_call_image_results_preserve_protocol():
     result = response_input(
         [

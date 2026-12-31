@@ -20,7 +20,13 @@ from .schema import StrictModel
 MAX_GOLD_SECONDS = 45
 HELD_OUT_PER_TYPE = 4
 # These say nothing about answer quality, so the run stops and can be resumed.
-STOP = {"budget_exhausted", "provider_auth", "provider_quota", "provider_unconfigured"}
+STOP = {
+    "budget_exhausted",
+    "provider_auth",
+    "provider_quota",
+    "provider_rate_limited",
+    "provider_unconfigured",
+}
 
 
 class GoldInterval(StrictModel):
@@ -111,18 +117,18 @@ def first_search(client, base_url, body, case):
     if found is None:
         return None
     intervals = {}
-    for video_id in {sid.rsplit("-", 1)[0] for sid in found[:5]}:
+    for video_id in {sid.rsplit("-", 1)[0] for sid in found}:
         segments = client.get(f"{base_url}/videos/{video_id}/segments").raise_for_status().json()
         intervals |= {s["id"]: s for s in segments}
     return any(
         s["video_id"] == gold.video_id
         and min(s["end"], gold.end) - max(s["start"], gold.start) >= (gold.end - gold.start) / 2
-        for s in (intervals[sid] for sid in found[:5])
+        for s in (intervals[sid] for sid in found)
         for gold in case.evidence
     )
 
 
-def run(cases_path, frozen_path, output, base_url, split="heldout"):
+def run(cases_path, frozen_path, output, base_url, split="heldout", variants=VARIANTS):
     """Ask every question once per system. A stopped run continues where it ended."""
     lock = None
     if frozen_path:
@@ -150,8 +156,10 @@ def run(cases_path, frozen_path, output, base_url, split="heldout"):
             raise ValueError("The server runs different code: restart it, then try again")
         manifest = {
             "split": split,
+            "variants": list(variants),
             "cases_sha256": digest(cases_path),
             "model": health["model"],
+            "answer_model": health["answer_model"],
             "configuration_sha256": health["configuration_sha256"],
             "code_sha256": code_digests(),
             "freeze": lock,
@@ -170,7 +178,7 @@ def run(cases_path, frozen_path, output, base_url, split="heldout"):
             records = [json.loads(line) for line in outputs.read_text("utf-8").splitlines()]
         done = {(r["id"], r["variant"]) for r in records}
         for case in cases:
-            for variant in VARIANTS:
+            for variant in variants:
                 if (case.id, variant) in done:
                     continue
                 response = client.post(

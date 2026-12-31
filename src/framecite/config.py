@@ -21,6 +21,13 @@ class Settings(BaseSettings):
     cost_margin: float = Field(default=1.20, ge=1)
     input_usd_per_million: float | None = Field(default=None, gt=0)
     output_usd_per_million: float | None = Field(default=None, gt=0)
+    # Writes the default mode's answers, from the full transcripts of the chosen videos. It is only
+    # set by default beside OpenAI's default model: elsewhere, reading that much may cost far more.
+    answer_model: str | None = None
+    answer_input_usd_per_million: float | None = Field(default=None, gt=0)
+    answer_output_usd_per_million: float | None = Field(default=None, gt=0)
+    # Longer selections, over about five hours of speech, are searched instead. 0 always searches.
+    full_transcript_chars: int = Field(default=400_000, ge=0)
     deadline_seconds: float = Field(default=120, gt=0, le=120)
     max_bytes: int = Field(default=500_000_000, gt=0, le=500_000_000)
     max_duration: float = Field(default=3600, gt=0, le=3600)
@@ -58,7 +65,26 @@ class Settings(BaseSettings):
             self.input_usd_per_million = defaults[1]
         if self.output_usd_per_million is None:
             self.output_usd_per_million = defaults[2]
+        answers = ("gpt-6-luna", 0.10, 0.50)
+        if self.answer_model is None and self.model == "gpt-4.1-mini-2025-04-14":
+            self.answer_model = answers[0]
+        prices = (self.answer_input_usd_per_million, self.answer_output_usd_per_million)
+        if self.answer_model == answers[0]:
+            self.answer_input_usd_per_million = prices[0] or answers[1]
+            self.answer_output_usd_per_million = prices[1] or answers[2]
+        elif self.answer_model and None in prices:
+            raise ValueError("Custom answer models require explicit input and output pricing")
         return self
+
+    def for_answers(self):
+        """These settings with the answer model as the model."""
+        return self.model_copy(
+            update={
+                "model": self.answer_model,
+                "input_usd_per_million": self.answer_input_usd_per_million,
+                "output_usd_per_million": self.answer_output_usd_per_million,
+            }
+        )
 
     def provider_configured(self):
         key = self.openai_api_key if self.provider == "openai" else self.api_key

@@ -11,7 +11,7 @@ import pytest
 from conftest import ScriptedProvider, call
 from fastapi.testclient import TestClient
 
-from framecite import annotate, evaluation, review
+from framecite import annotate, evaluation, judge, review
 from framecite.api import create_app
 from framecite.schema import FrameCiteError
 
@@ -301,3 +301,50 @@ def test_annotation_page_contains_lectures_and_earlier_work(lecture):
 def test_annotation_page_names_missing_lectures(lecture):
     with pytest.raises(ValueError, match="Lecture 1: https://youtu.be/other"):
         lecture("https://youtu.be/abc", "https://youtu.be/other")
+
+
+def scored(stated=True, support="exact", misleading=False, facts=1, claims=1):
+    return call(
+        "submit_score",
+        {
+            "facts": [{"reason": "r", "stated": stated}] * facts,
+            "claims": [{"reason": "Not shown", "support": support}] * claims,
+            "misleading_reason": "",
+            "misleading": misleading,
+            "abstained": not facts,
+        },
+    )
+
+
+def test_model_scores_a_run_without_seeing_the_system(study, settings, monkeypatch):
+    monkeypatch.setattr(judge, "WORKERS", 1)
+    folder = study(study.steps)
+    packet = json.loads((folder / "review.json").read_text())
+    steps = [scored() if a["facts"] else scored(facts=0, claims=0) for a in packet["answers"]]
+    first = next(i for i, a in enumerate(packet["answers"]) if a["facts"])
+    steps.insert(first, scored(facts=2))  # The wrong number of entries is asked for again.
+    provider = ScriptedProvider(steps)
+    assert judge.run(folder, settings, provider)[0] == 6
+    sent = json.dumps(provider.messages)
+    assert "Elements are contiguous" in sent and "multimodal_rag" not in sent
+    assert judge.run(folder, settings, ScriptedProvider([]))[0] == 0  # Nothing is paid for twice.
+    rows = list(csv.DictReader((folder / review.JUDGE).open()))
+    # The speech-only answer cites no moment, so its claim cannot be exact.
+    assert Counter(r["claims"] for r in rows) == {"exact": 2, "section": 1, "": 3}
+    review.report(folder)
+    text = (folder / "report.md").read_text()
+    assert "Scored by an AI model, not by a person" in text and "| all | 2/2 (100%)" in text
+
+    fill(folder, d1_agent={"claims": "none", "facts": "0"})  # A person's scores take over.
+    table = "\n".join(judge.agreement(folder))
+    assert "| Answer correct | 83% |" in table and "human wrong, model correct" in table
+    review.report(folder)
+    assert "Scored by an AI model" not in (folder / "report.md").read_text()
+
+
+def test_a_run_can_cover_one_system(study):
+    folder = study([study.steps[1], ABSENT], variants=["multimodal_rag"])
+    fill(folder)
+    review.report(folder)
+    text = (folder / "report.md").read_text()
+    assert "| Questions | multimodal_rag |" in text and "agent" not in text

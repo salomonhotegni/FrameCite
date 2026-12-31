@@ -108,8 +108,9 @@ from application code, so later source changes rebuild faster.
 5. Describe four sampled frames per window using the selected hosted vision model, four
    windows at a time (`FRAMECITE_CAPTION_WORKERS`). Optional: skip it for speech only.
 6. Index transcript and visual descriptions using BGE-small, Qdrant and BM25.
-7. By default, one search supplies the five best-matching sections, as transcripts and descriptions,
-   and the model answers from those. In Thorough, the LangGraph agent searches, inspects up to three
+7. By default, the model reads the full transcripts of the chosen videos, with the visual descriptions
+   of the twelve sections that best match the question. Beyond about five hours of speech, it gets only
+   those twelve sections. In Thorough, the LangGraph agent searches, inspects up to three
    intervals with eight frames each, and submits a typed answer. Citations must name evidence
    actually returned to the model.
 
@@ -146,7 +147,8 @@ the picture correctly. Only Thorough answers can cite frames.
 | `GET /traces/{id}` | Local execution trace |
 | `GET /health` | Provider configuration and remaining application budget |
 
-Variants: `transcript`, `multimodal_rag` (the default), `agent`. Each uses the same generation model.
+Variants: `transcript`, `multimodal_rag` (the default), `agent`. The default uses the answer model, the
+other two the main model (see [cost](#cost-and-execution-limits)).
 Responses include `status`, individual `claims`, `sources`, `limitations`, `trace_id`,
 and `usage`. Errors have stable `error.code` and `error.message`; question errors also
 include a trace ID. An insufficient answer is a successful response, not a provider error.
@@ -160,11 +162,16 @@ framecite ingest 'https://www.youtube.com/watch?v=VIDEO_ID'
 
 ## Cost and execution limits
 
-Default provider: OpenAI Responses, pinned `gpt-4.1-mini-2025-04-14`.
+Default provider: OpenAI Responses, pinned `gpt-4.1-mini-2025-04-14`. Answers in the default mode are
+written by `gpt-6-luna` instead, which is cheap enough to read full transcripts. In the development
+comparison, about 2.6 hours of lectures cost EUR 0.008 per answer. OpenAI offers no dated version to pin.
+Set `FRAMECITE_ANSWER_MODEL` and its prices to use another model, or `FRAMECITE_FULL_TRANSCRIPT_CHARS=0`
+to always send only the sections that search finds.
 Set `OPENAI_API_KEY` and `FRAMECITE_PROVIDER=openai` in `.env`.
 To use Claude instead, set `FRAMECITE_PROVIDER=anthropic` and `ANTHROPIC_API_KEY`;
-the default model becomes `claude-haiku-4-5-20251001`. Leave model/pricing overrides
-commented to use the selected provider defaults. Restart after changing `.env`.
+the default model becomes `claude-haiku-4-5-20251001`, and the default mode answers from the sections that
+search finds unless you set an answer model. The same applies if you change `FRAMECITE_MODEL`. Leave
+model/pricing overrides commented to use the selected provider defaults. Restart after changing `.env`.
 The OpenAI adapter sends images in tool outputs, disables stored Responses, and uses
 the default processing tier. Application-side validation is shared by both adapters.
 No provider SDK retries. During ingestion, a rate-limited caption is retried up to three times.
@@ -182,10 +189,11 @@ failures retain it. Restarting preserves reservations. Do not delete runtime dat
 reset spending. This is an application ledger, not a provider-account billing limit;
 keep pricing/conversion current and configure a provider-side spending limit as well.
 No paid requests run during tests. A complete ingestion requires an API key.
-Default USD input/output prices per million tokens are 0.40/1.60 for GPT-4.1 mini
-and 1/5 for Haiku 4.5. These are configurable and should be checked before running.
+Default USD input/output prices per million tokens are 0.40/1.60 for GPT-4.1 mini,
+0.10/0.50 for GPT-6 Luna and 1/5 for Haiku 4.5. These are configurable and should be checked before running.
 Cached input is conservatively accounted at the full input rate. See
-[OpenAI model capabilities](https://developers.openai.com/api/docs/models/gpt-4.1-mini)
+OpenAI's pages on [GPT-4.1 mini](https://developers.openai.com/api/docs/models/gpt-4.1-mini)
+and [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna)
 and [OpenAI pricing](https://developers.openai.com/api/docs/pricing).
 
 ## Video links and local-use boundaries
@@ -215,7 +223,9 @@ ruff check src tests
 framecite annotate  # Writes a page for checking the candidate questions against the lectures
 framecite freeze evaluation/cases.jsonl --output evaluation/freeze.json
 framecite evaluate evaluation/cases.jsonl --freeze evaluation/freeze.json --output runtime/eval/run-001
-# Reviewers open review.html, which does not say which system answered, and return a CSV. Then:
+# Score with an AI model (paid, for development):
+framecite judge runtime/eval/run-001
+# Or reviewers open review.html, which does not say which system answered, and return a CSV. Then:
 framecite report runtime/eval/run-001
 ```
 
@@ -235,8 +245,12 @@ answers were scored blind by one reviewer.
 - **Answering:** it gave a complete, correct answer to 1 of the other 16.
 - **Citations:** the cited section supported 31 of its 41 claims.
 
-The main weakness is search, which often missed the right part of the lecture. Improving it comes next,
-followed by a new study with new questions.
+The main weakness was search, which often missed the right part of the lecture. Since then, the default
+mode reads the full transcripts instead. In a
+[development comparison](docs/VALIDATION.md#full-transcripts-2026-12-31) scored by an AI model, answers
+stated 28 of 50 required facts, up from 10 with search. Those questions also guided the changes, so this
+is not an independent result. Questions about what the picture shows are still weak. A new study with new
+questions comes next.
 
 ## License and attribution
 

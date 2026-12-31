@@ -70,6 +70,7 @@ function renderSteps(turn, live) {
     writing: "Writing the answer",
     repairing: "Correcting citations that didn’t check out",
     revising: "Looking for exact evidence for every claim",
+    reading: "Reading the full transcripts",
     searched: `Searched for “${s.query}”`,
     inspected: `Looked at ${clock(s.start)} to ${clock(s.end)}${turn.video_ids.length > 1 ? ` in ${s.title}` : ""}`,
   })[s.stage];
