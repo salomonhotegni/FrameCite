@@ -24,9 +24,11 @@ The default mode does not depend on search for speech. The answer model (`FRAMEC
 receives every transcript section of the chosen videos and may cite any of them. Search only chooses the
 twelve sections whose visual descriptions are added. If the transcripts exceed
 `FRAMECITE_FULL_TRANSCRIPT_CHARS` (400,000 characters, about five hours of speech), or no answer model is
-set, the model receives the twelve sections alone. The trace records which happened (`answer_model`). The
-measurements behind this are in [validation](VALIDATION.md#full-transcripts-2026-12-31); selections
-longer than 2.6 hours have not been measured.
+set, the model receives the twelve sections alone. With full transcripts, the prompt also asks for a
+complete answer (`COMPLETE` in `agent.py`), which made no clear difference with search. The
+trace records which happened (`answer_model`). The measurements behind this are in
+[validation](VALIDATION.md#full-transcripts-2026-12-31); selections longer than 2.6 hours have not been
+measured.
 
 Local inference uses independent PyTorch/CTranslate2 device resolution through
 `hardware.py`. CPU, explicit CUDA, and automatic CUDA with a bounded CPU fallback are

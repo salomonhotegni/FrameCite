@@ -28,6 +28,7 @@ class ScriptedProvider:
     def call(self, messages, system, tools, trace, deadline, **kwargs):
         trace.calls += 1
         self.messages.append(messages)
+        self.system = system
         step = next(self.steps)
         if isinstance(step, Exception):
             raise step

@@ -12,7 +12,7 @@ from typing import Literal
 import httpx
 from pydantic import Field
 
-from .agent import SYSTEM, TOOLS
+from .agent import COMPLETE, SYSTEM, TOOLS
 from .review import CATEGORIES, VARIANTS, write_packet
 from .schema import StrictModel
 
@@ -97,7 +97,7 @@ def freeze(cases_path, output, settings):
     lock = {
         "cases_sha256": digest(cases_path),
         "prompt_sha256": hashlib.sha256(
-            (SYSTEM + json.dumps(TOOLS, sort_keys=True)).encode()
+            (SYSTEM + COMPLETE + json.dumps(TOOLS, sort_keys=True)).encode()
         ).hexdigest(),
         "settings": settings.model_dump(mode="json"),
         "configuration_sha256": settings.fingerprint(),
