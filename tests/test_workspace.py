@@ -17,7 +17,7 @@ from PIL import Image
 from pydantic import SecretStr
 
 from framecite import api, transcript
-from framecite.agent import TOOLS, Agent
+from framecite.agent import COMPLETE, TOOLS, Agent
 from framecite.api import create_app
 from framecite.ingestion import Ingestor
 from framecite.media import subtitles
@@ -402,14 +402,15 @@ def test_default_mode_reads_full_transcripts_with_its_own_model(
     assert accepted and "Zebras." in sent and sent.endswith(question)
     assert segment.visual in sent and missed.visual not in sent  # Descriptions come from search.
     assert provider.used.model == "gpt-6-luna" and provider.used.input_usd_per_million == 0.1
+    assert COMPLETE in provider.system
 
     settings.full_transcript_chars = 10  # Too long: only what search finds can be cited.
     provider, accepted = ask()
     assert not accepted and "Zebras." not in provider.messages[0][0]["content"]
-    assert provider.used.model == "gpt-6-luna"
+    assert provider.used.model == "gpt-6-luna" and COMPLETE not in provider.system
 
     provider, accepted = ask("transcript")
-    assert not accepted and not hasattr(provider, "used")
+    assert not accepted and not hasattr(provider, "used") and COMPLETE not in provider.system
 
 
 def test_unsaved_answers_stay_out_of_history(make_client, indexed):

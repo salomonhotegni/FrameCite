@@ -163,29 +163,35 @@ visual ones.
 
 ## Full transcripts (2026-12-31)
 
-A development comparison of four versions of the default mode, on the 20 questions of the study below and
+A development comparison of versions of the default mode, on the 20 questions of the study below and
 six development questions, about 2.6 hours of lectures. [An AI model](EVALUATION.md#automatic-scoring)
 scored every answer. **These questions guided the changes, so this is not an independent result.**
 
-| Measure | GPT-4.1 mini, search | GPT-4.1 mini, search, told to be complete | GPT-6 Luna, search | GPT-6 Luna, full transcripts |
-|---|---|---|---|---|
-| Correct answers | 5 of 26 | 8 of 26 | 5 of 26 | 12 of 26 |
-| Required facts stated | 10 of 50 | 10 of 50 | 13 of 50 | 28 of 50 |
-| Misleading answers | 10 | 6 | 4 | 5 |
-| Claims supported by the cited section | 52 of 58 | 56 of 60 | 67 of 68 | 68 of 69 |
-| Uncovered questions declined | 3 of 4 | 4 of 4 | 3 of 4 | 4 of 4 |
-| Mean cost per answer | EUR 0.0039 | EUR 0.0042 | EUR 0.0013 | EUR 0.0079 |
-| Mean time per answer | 5.4 s | 5.6 s | 3.8 s | 6.2 s |
+| Version | Correct answers (of 26) | Required facts stated (of 50) | Misleading answers | Claims supported | Mean cost per answer |
+|---|---|---|---|---|---|
+| GPT-4.1 mini, search | 5 | 10 | 10 | 52 of 58 | EUR 0.0039 |
+| GPT-4.1 mini, search, told to be complete | 8 | 10 | 6 | 56 of 60 | EUR 0.0042 |
+| GPT-6 Luna, search | 5 | 13 | 4 | 67 of 68 | EUR 0.0013 |
+| GPT-6 Luna, search, told to be complete | 6 | 14 | 5 | 66 of 70 | EUR 0.0013 |
+| GPT-6 Luna, full transcripts | 12 | 28 | 5 | 68 of 69 | EUR 0.0079 |
+| The same, repeated | 10 | 22 | 4 | 67 of 68 | EUR 0.0079 |
+| GPT-6 Luna, full transcripts and 32 frames | 8 | 22 | 5 | 58 of 63 | EUR 0.0127 |
+| **GPT-6 Luna, full transcripts, told to be complete** (current) | 14 | 33 | 4 | 69 of 71 | EUR 0.0079 |
 
 All versions got the twelve best sections from search; the study below used five.
 
+- **Results vary by chance.** Two identical runs stated 28 and 22 facts. Every other version ran once, so
+  small differences mean little.
 - **Why search fell short:** the 22 answerable questions rely on 48 marked passages, and the twelve
   sections contained 16 of them. Sixty sections would contain 30.
-- **Where the gain came from:** on questions with a missing passage, facts stated rose from 4 to 21 of 32
-  with the same model.
-- **Visual questions did not gain.** On the study's four, facts stated fell from 6 to 2 of 9, a small
-  sample. Visual descriptions still come from search.
-- **The extra instructions** added no facts and were not kept. With GPT-6 Luna they gave 14 of 50.
+- **Where full transcripts helped:** on questions with a missing passage, facts stated rose from 4 to 21
+  of 32 with the same model, in the first run.
+- **Being told to be complete** added almost nothing with search. With full transcripts, 10 questions
+  gained facts and 1 lost some compared with the repeated run, and 6 and 1 compared with the first.
+- **Visual questions are still weak:** 3 of 12 facts in every version with full transcripts. Search found
+  the right sections, but the descriptions often leave out colours, arrows and positions. Four frames
+  from each of the eight best sections did not help: the answers still left such details out. Some
+  required facts also ask for more detail than their question does.
 
 ## Held-out study (2026-12-30)
 

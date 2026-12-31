@@ -246,11 +246,12 @@ answers were scored blind by one reviewer.
 - **Citations:** the cited section supported 31 of its 41 claims.
 
 The main weakness was search, which often missed the right part of the lecture. Since then, the default
-mode reads the full transcripts instead. In a
+mode reads the full transcripts instead, and is told to give complete answers. In a
 [development comparison](docs/VALIDATION.md#full-transcripts-2026-12-31) scored by an AI model, answers
-stated 28 of 50 required facts, up from 10 with search. Those questions also guided the changes, so this
-is not an independent result. Questions about what the picture shows are still weak. A new study with new
-questions comes next.
+stated 33 of 50 required facts, up from 10 with search. That is one run, and results vary: before the
+complete-answer instructions, two identical runs gave 28 and 22. Those questions also guided the changes,
+so this is not an independent result. Questions about what the picture shows are still weak. A new study
+with new questions comes next.
 
 ## License and attribution
 
